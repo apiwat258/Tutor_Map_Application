@@ -24,3 +24,21 @@ test("paper and checklist remain pending manual review", () => {
   assert.equal(grade(paper, normalizeAnswer(paper, { text: "paper" })), null);
   assert.equal(grade(checklist, normalizeAnswer(checklist, { selectedMany: [0] })), null);
 });
+
+test("interactive screen validates each field and requires a complete answer", () => {
+  const question = { id: "screen", kind: "screen", topic: "Azure storage", prompt: "configure", screen: { title: "Storage setup", fields: [{ label: "Images", options: ["Blob", "SQL"] }, { label: "Orders", options: ["Files", "SQL"] }] }, answers: [0, 1], explanation: "Blob and SQL" };
+  const partial = normalizeAnswer(question, { selectedMany: [0, -1] });
+  assert.equal(isAnswered(question, partial), false);
+  assert.equal(grade(question, partial), false);
+  const complete = normalizeAnswer(question, { selectedMany: [0, 1] });
+  assert.equal(isAnswered(question, complete), true);
+  assert.equal(grade(question, complete), true);
+  assert.deepEqual(normalizeAnswer(question, { selectedMany: [7, 1] }).selectedMany, [-1, 1]);
+});
+
+test("ordering and matching stay incomplete until all targets are filled", () => {
+  const order = { id: "order", kind: "order", topic: "flow", prompt: "order", options: ["a", "b", "c"], answers: [1, 0, 2], explanation: "flow" };
+  const match = { id: "match", kind: "match", topic: "flow", prompt: "match", items: ["a", "b"], options: ["one", "two"], answers: [0, 1], explanation: "mapping" };
+  assert.equal(isAnswered(order, normalizeAnswer(order, { selectedMany: [1, 0] })), false);
+  assert.equal(isAnswered(match, normalizeAnswer(match, { selectedMany: [0, -1] })), false);
+});

@@ -48,3 +48,14 @@ test("topic summary puts weak areas first and keeps uncertainty visible", () => 
   assert.equal(rows[0].topic, "ชนิดข้อมูล");
   assert.deepEqual({ correct: rows[0].correct, graded: rows[0].graded, uncertain: rows[0].uncertain, seconds: rows[0].seconds }, { correct: 1, graded: 2, uncertain: 1, seconds: 100 });
 });
+
+test("Anki keeps case and multi-document context and skips interactive screens", () => {
+  const rows = ankiRows([
+    { id: "case", topic: "Data", kind: "single", caseStudy: { title: "Shop", sections: [{ title: "Need", text: "Related orders" }] }, prompt: "Which store?", options: ["SQL", "Audio"], answer: 0, correct: false, skipped: false, guessed: false, explanation: "Relationships" },
+    { id: "docs", topic: "Reading", kind: "reading", passages: [{ title: "Email", text: "Meeting at two" }, { title: "Schedule", text: "Sent at eleven" }], prompt: "When sent?", options: ["Eleven", "Two"], answer: 0, correct: false, skipped: false, guessed: false, explanation: "Schedule" },
+    { id: "screen", topic: "Data", kind: "screen", prompt: "Configure", options: [], answers: [0], correct: false, skipped: false, guessed: false, explanation: "Interactive" },
+  ]);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].front, /Related orders/);
+  assert.match(rows[1].front, /Meeting at two.*Sent at eleven/);
+});

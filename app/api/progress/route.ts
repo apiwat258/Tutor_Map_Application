@@ -33,7 +33,7 @@ function summarize(lesson: Lesson, answers: Record<string, Answer>, elapsedSecon
   const details = lesson.questions.map((question) => {
     const submitted = answers[question.id];
     const skipped = !isAnswered(question, submitted);
-    return { id: question.id, prompt: question.prompt, part: question.part ?? "แบบฝึก", kind: question.kind ?? "single", topic: question.topic, passage: question.passage, audioText: question.audioText, imageUrl: question.imageUrl, audioUrl: question.audioUrl, selected: submitted?.selected ?? null, selectedMany: submitted?.selectedMany ?? [], text: submitted?.text ?? "", answer: question.answer, answers: question.answers, answerText: question.answerText, items: question.items, regions: question.regions, section: question.section, hasAttachment: false, correct: grade(question, submitted), skipped, guessed: Boolean(submitted?.guessed), note: submitted?.note ?? "", timeSeconds: submitted?.timeSeconds ?? 0, explanation: question.explanation, options: question.options ?? [], rubric: question.rubric ?? [] };
+    return { id: question.id, prompt: question.prompt, part: question.part ?? "แบบฝึก", kind: question.kind ?? "single", topic: question.topic, passage: question.passage, passages: question.passages, caseStudy: question.caseStudy, screen: question.screen, audioText: question.audioText, imageUrl: question.imageUrl, audioUrl: question.audioUrl, selected: submitted?.selected ?? null, selectedMany: submitted?.selectedMany ?? [], text: submitted?.text ?? "", answer: question.answer, answers: question.answers, answerText: question.answerText, items: question.items, regions: question.regions, section: question.section, hasAttachment: false, correct: grade(question, submitted), skipped, guessed: Boolean(submitted?.guessed), note: submitted?.note ?? "", timeSeconds: submitted?.timeSeconds ?? 0, explanation: question.explanation, options: question.options ?? [], rubric: question.rubric ?? [] };
   });
   const answered = details.filter((item) => !item.skipped).length;
   if (answered === 0) return null;
@@ -59,7 +59,7 @@ function makeNextPlan(courseId: string, day: number, result: NonNullable<ReturnT
     { title: next ? `เรียน ${next.title}` : "ทวนหัวข้อที่ยังไม่แม่น", minutes: next ? Math.max(15, Math.round(next.duration * 0.4)) : 20, description: next ? next.subtitle : "เลือกจากข้อผิดหรือข้อที่เดาในรอบล่าสุด", sourceUrl: next?.sourceUrl },
     { title: "ทำโจทย์และปิดรอบ", minutes: practice?.quizMinutes ?? 20, description: practice ? `${next?.questions.length ?? 0} ข้อของบทใหม่${reviewQuestionCount ? ` + ${reviewQuestionCount} ข้อทวนจากจุดที่พลาด` : ""} แล้วตรวจเหตุผลหลังส่ง` : "ชุดโจทย์ใหม่สำหรับวันถัดไปยังอยู่ระหว่างเตรียม" },
   ];
-  return { day: day + 1, title: next?.title ?? "ทวนและเตรียมบทถัดไป", focus: review, reviewNotes, reason: review.length ? `ตรวจอัตโนมัติถูก ${result.correct}/${result.autoTotal} ข้อ · ข้อเขียนรอตรวจเอง ${result.pendingReview} ข้อ · ทวน ${topic}` : `ตรวจอัตโนมัติถูก ${result.correct}/${result.autoTotal} ข้อ จึงขยับไปบทถัดไป`, steps, ready: Boolean(next) };
+  return { day: day + 1, title: next?.title ?? "ทวนและเตรียมบทถัดไป", focus: review, reviewNotes, reason: review.length ? `ตรวจอัตโนมัติถูก ${result.correct}/${result.autoTotal} ข้อ · ข้อที่ต้องตรวจด้วยคน ${result.pendingReview} ข้อ · ทวน ${topic}` : `ตรวจอัตโนมัติถูก ${result.correct}/${result.autoTotal} ข้อ จึงขยับไปบทถัดไป`, steps, ready: Boolean(next) };
 }
 
 function lessonForAttempt(courseId: string, day: number, previous: PriorResult | null, row?: { quizStarted: boolean; answersJson: string }) {

@@ -14,9 +14,11 @@ export type ReviewRating = "again" | "hard" | "good" | "easy";
 
 // Review cards are text-only. Keep the full prompt context or leave the question in the exam review.
 export function examCardFront(question: Question): string | null {
-  if (question.imageUrl || question.kind === "hotspot") return null;
+  if (question.imageUrl || question.kind === "hotspot" || question.kind === "screen") return null;
   const text = [
+    question.caseStudy && `${question.caseStudy.title}:\n${question.caseStudy.sections.map((section) => `${section.title}: ${section.text}`).join("\n")}`,
     question.passage && `บทอ่าน:\n${question.passage}`,
+    question.passages?.length && question.passages.map((passage) => `${passage.title}:\n${passage.text}`).join("\n\n"),
     question.audioText && `บทพูด:\n${question.audioText}`,
     question.prompt,
     question.items?.length && `รายการ:\n${question.items.map((item, index) => `${index + 1}. ${item}`).join("\n")}`,
