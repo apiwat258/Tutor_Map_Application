@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 300" role="img" aria-label="ภาพสาธิตผู้หญิงเขียนบนกระดานในห้องประชุม">
+  <rect width="560" height="300" rx="18" fill="#e9f0f4"/>
+  <rect x="40" y="30" width="300" height="185" rx="8" fill="#fdfefe" stroke="#7896a3" stroke-width="8"/>
+  <path d="M85 86h132M85 120h170M85 154h104" stroke="#668ca1" stroke-width="9" stroke-linecap="round"/>
+  <rect x="0" y="245" width="560" height="55" fill="#cadbe1"/>
+  <circle cx="415" cy="78" r="28" fill="#e9b78d"/>
+  <path d="M384 140q33-42 65 0v107h-65Z" fill="#416a85"/>
+  <path d="M392 139 285 112" stroke="#e9b78d" stroke-width="13" stroke-linecap="round"/>
+  <path d="M407 247v45m31-45v45" stroke="#2d5367" stroke-width="17" stroke-linecap="round"/>
+  <rect x="55" y="228" width="120" height="16" rx="6" fill="#5f7d89"/>
+  <path d="M70 244v48m91-48v48" stroke="#5f7d89" stroke-width="12"/>
+  <text x="32" y="281" font-size="16" fill="#52717c" font-family="sans-serif">Practice illustration</text>
+</svg>

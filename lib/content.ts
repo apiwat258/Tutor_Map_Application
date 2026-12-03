@@ -1,4 +1,5 @@
 import type { Question } from "@/lib/assessment";
+import { formatLessons } from "@/lib/format-content";
 
 export type Lesson = { day: number; title: string; subtitle: string; duration: number; quizMinutes: number; sourceUrl: string; contentUrl?: string; audioUrl?: string; intro: string; notes: string[]; questions: Question[] };
 
@@ -68,6 +69,7 @@ export const lessons: Record<string, Lesson[]> = {
         { id: "n1q3", part: "ข้อเขียน MEQ", kind: "written", topic: "สรุปเคส", passage: "ผู้ป่วยสมมติอายุ 35 ปี มีไข้มา 2 วัน ชีพจร 110 ครั้ง/นาที แจ้งว่าแพ้ penicillin และกำลังรอแพทย์ประเมินต่อ", prompt: "เขียนข้อความสั้น ๆ สำหรับส่งต่อข้อมูลที่ทราบ และระบุสิ่งที่ยังต้องประเมินเพิ่ม โดยไม่สรุปการวินิจฉัยจากข้อมูลที่ยังไม่พอ", explanation: "คำตอบตัวอย่างควรสรุปข้อมูลที่มี แยกข้อมูลที่ยังไม่ทราบ และส่งต่อเพื่อประเมินต่อ ไม่ด่วนสรุปโรคหรือการรักษา", rubric: ["ระบุไข้ 2 วันและชีพจร 110 ครั้ง/นาที", "ระบุประวัติแพ้ penicillin", "บอกอย่างชัดเจนว่าข้อมูลยังไม่พอสำหรับสรุปการวินิจฉัย", "ระบุว่าต้องประเมินต่อและส่งต่อข้อมูลอย่างครบถ้วน"], targetSeconds: 300 },
       ] },
   ],
+  ...formatLessons,
 };
 
 export function lessonFor(courseId: string, day: number) { return lessons[courseId]?.find((lesson) => lesson.day === day); }

@@ -1,5 +1,5 @@
 export const learners = [
-  { id: "mark", name: "มาร์ค", initials: "ม", description: "DP-900 และ NL ใบประกอบวิชาชีพเวชกรรม" },
+  { id: "mark", name: "มาร์ค", initials: "ม", description: "DP-900, NL และรูปแบบข้อสอบ TOEIC" },
   { id: "sister", name: "พี่สาว", initials: "พ", description: "New HSK ระดับ 4" },
 ] as const;
 
@@ -7,4 +7,8 @@ export const courses = [
   { id: "dp900", learnerId: "mark", title: "Microsoft DP-900", accent: "blue", description: "ความเข้าใจข้อมูลและบริการ Azure" },
   { id: "nl", learnerId: "mark", title: "NL · ใบประกอบวิชาชีพเวชกรรม", accent: "coral", description: "สาธิตโจทย์สำหรับการสอบใบประกอบวิชาชีพเวชกรรมของแพทย์" },
   { id: "hsk4", learnerId: "sister", title: "New HSK ระดับ 4", accent: "coral", description: "ฝึกอ่าน ฟัง ศัพท์ และการใช้ภาษาจีน" },
+  { id: "hsk4_formats", learnerId: "sister", title: "ลองรูปแบบ HSK 4 (3.0)", accent: "coral", description: "ฟัง อ่าน เขียนประโยคจากภาพ และเขียนเรื่องสั้น", sample: true },
+  { id: "nl_formats", learnerId: "mark", title: "ลองรูปแบบ NL แพทย์", accent: "coral", description: "NL1, NL2, MEQ และสถานี OSCE ฝึกซ้อม", sample: true },
+  { id: "dp900_formats", learnerId: "mark", title: "ลองรูปแบบ DP-900", accent: "blue", description: "ข้อกา เลือกหลายข้อ จัดลำดับ จับคู่ และคลิกภาพ", sample: true },
+  { id: "toeic_formats", learnerId: "mark", title: "ลองรูปแบบ TOEIC L&R", accent: "blue", description: "ทดลองพาร์ทฟัง 1–4 และอ่าน 5–7", sample: true },
 ] as const;

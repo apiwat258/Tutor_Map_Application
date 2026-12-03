@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 220" role="img" aria-label="แผนภาพจากข้อมูลดิบผ่านการจัดรูปสู่รายงาน">
+  <rect width="600" height="220" rx="18" fill="#eef5fa"/>
+  <rect x="25" y="50" width="160" height="110" rx="14" fill="#d2e6f4" stroke="#5b91b6" stroke-width="3"/>
+  <rect x="218" y="50" width="160" height="110" rx="14" fill="#d9efe9" stroke="#65a996" stroke-width="3"/>
+  <rect x="412" y="50" width="160" height="110" rx="14" fill="#f9e4d7" stroke="#ca9376" stroke-width="3"/>
+  <path d="M187 105h27m-10-10 10 10-10 10M380 105h27m-10-10 10 10-10 10" stroke="#497077" stroke-width="4" fill="none"/>
+  <g font-family="sans-serif" font-size="23" text-anchor="middle" fill="#20454c"><text x="105" y="113">ข้อมูลดิบ</text><text x="298" y="113">จัดรูปข้อมูล</text><text x="492" y="113">รายงาน</text></g>
+</svg>

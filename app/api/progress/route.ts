@@ -20,7 +20,7 @@ function parseJson(value: string | null, fallback: unknown) {
 function publicLesson(courseId: string, day: number) {
   const lesson = lessonFor(courseId, day);
   if (!lesson) return null;
-  return { ...lesson, questions: lesson.questions.map(({ answer, answers, explanation, rubric, ...question }) => question) };
+  return { ...lesson, questions: lesson.questions.map(({ answer, answers, answerText, explanation, rubric, ...question }) => question) };
 }
 
 function summarize(courseId: string, day: number, answers: Record<string, Answer>, elapsedSeconds: number) {
@@ -28,7 +28,7 @@ function summarize(courseId: string, day: number, answers: Record<string, Answer
   const details = lesson.questions.map((question) => {
     const submitted = answers[question.id];
     const skipped = !isAnswered(question, submitted);
-    return { id: question.id, prompt: question.prompt, part: question.part ?? "แบบฝึก", kind: question.kind ?? "single", topic: question.topic, selected: submitted?.selected ?? null, selectedMany: submitted?.selectedMany ?? [], text: submitted?.text ?? "", answer: question.answer, answers: question.answers, correct: grade(question, submitted), skipped, guessed: Boolean(submitted?.guessed), note: submitted?.note ?? "", timeSeconds: submitted?.timeSeconds ?? 0, explanation: question.explanation, options: question.options ?? [], rubric: question.rubric ?? [] };
+    return { id: question.id, prompt: question.prompt, part: question.part ?? "แบบฝึก", kind: question.kind ?? "single", topic: question.topic, selected: submitted?.selected ?? null, selectedMany: submitted?.selectedMany ?? [], text: submitted?.text ?? "", answer: question.answer, answers: question.answers, answerText: question.answerText, items: question.items, regions: question.regions, section: question.section, hasAttachment: false, correct: grade(question, submitted), skipped, guessed: Boolean(submitted?.guessed), note: submitted?.note ?? "", timeSeconds: submitted?.timeSeconds ?? 0, explanation: question.explanation, options: question.options ?? [], rubric: question.rubric ?? [] };
   });
   const answered = details.filter((item) => !item.skipped).length;
   if (answered === 0) return null;
