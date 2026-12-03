@@ -1,0 +1,81 @@
+---
+name: เรียนต่อ
+description: พื้นที่เรียนและทบทวนข้อสอบส่วนตัว
+colors:
+  ink: "#132b36"
+  paper: "#f5f7f7"
+  white: "#ffffff"
+  teal: "#0b857e"
+  deep-teal: "#0b4852"
+  soft-teal: "#e9f6f1"
+  coral: "#a9513b"
+typography:
+  body:
+    fontFamily: "Arial, Noto Sans Thai, Tahoma, sans-serif"
+    fontSize: "16px"
+    fontWeight: 400
+  title:
+    fontFamily: "Arial, Noto Sans Thai, Tahoma, sans-serif"
+    fontSize: "2.45rem"
+    fontWeight: 700
+rounded:
+  control: "10px"
+  card: "14px"
+  feature: "16px"
+spacing:
+  tight: "8px"
+  standard: "16px"
+  section: "24px"
+components:
+  button-primary:
+    backgroundColor: "{colors.teal}"
+    textColor: "{colors.white}"
+    rounded: "{rounded.card}"
+    padding: "0 22px"
+    height: "48px"
+  button-secondary:
+    backgroundColor: "{colors.white}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.card}"
+    padding: "0 22px"
+    height: "48px"
+---
+
+## Overview
+
+**Creative North Star: "โต๊ะเรียนที่พร้อมใช้งาน"**
+
+เว็บเป็นเครื่องมือทำงานเรียนประจำวัน ผู้เรียนควรเห็นงานหลักและเริ่มทำได้ทันที สีเข้มใช้กับการกระทำหลัก สีพื้นอ่อนทำให้บทอ่านและการ์ดอ่านได้นานโดยไม่ล้า
+
+**Key Characteristics:** เมนูตรงไปตรงมา, พื้นที่อ่านโล่ง, สี teal สม่ำเสมอ, สถานะตอบและกำหนดทวนชัดเจน
+
+## Colors
+
+Teal เป็นสีสำหรับปุ่มหลักและสถานะที่ทำได้ Deep teal ใช้กับแถบด้านข้างและทางลัดทบทวน Coral ใช้ระบุวิชาที่ต่างกลุ่ม ไม่ใช้แทนสถานะผิดพลาด
+
+## Typography
+
+ใช้ตระกูล sans ที่รองรับภาษาไทยและจีน หัวข้อในหน้าทำงานใช้ขนาดคงที่และข้อความรองมีน้ำหนักพออ่านบนมือถือ ตัวเลขเวลาใช้ tabular numerals
+
+## Layout
+
+หน้าคอมมีเมนูด้านซ้ายและพื้นที่งานด้านขวา หน้ามือถือมีแถบนำทางด้านล่าง การ์ดทบทวนและข้อสอบแสดงเนื้อหาหลักก่อนรายละเอียดรอง
+
+## Elevation & Depth
+
+พื้นหลักใช้ขอบบางและเงานุ่มเฉพาะพื้นที่ที่ต้องยกจากพื้นหลัง ไม่มีเงาหนักรอบทุกการ์ด
+
+## Shapes
+
+ปุ่มและแถวงานใช้มุม 10–16px วงกลมใช้เฉพาะตัวแทนผู้เรียนและตัวเลขสถานะขนาดเล็ก
+
+## Components
+
+ปุ่มหลักสูงอย่างน้อย 48px และบอกการกระทำชัด แถววิชาและชุดการ์ดคลิกได้ทั้งแถว คำถามบนการ์ดพลิกด้วยปุ่มเดียวและแสดงคำถามไว้เมื่อเปิดคำตอบ
+
+## Do's and Don'ts
+
+- Do ให้โจทย์หรือการ์ดเป็นสิ่งแรกที่เห็นเมื่อเข้าสู่โหมดทำงาน
+- Do แยกสถานะรอทวนและจำนวนการ์ดอย่างชัดเจน
+- Don't ซ่อนเมนูสำคัญไว้หลังแถบด้านข้างที่หายไปบนมือถือ
+- Don't ใส่สถิติหรือการ์ดตกแต่งที่ขวางการเริ่มเรียน

@@ -14,3 +14,19 @@ export const attempts = sqliteTable("attempts", {
   nextPlanJson: text("next_plan_json"),
   updatedAt: text("updated_at").notNull(),
 });
+
+export const flashcards = sqliteTable("flashcards", {
+  id: text("id").primaryKey(),
+  learnerId: text("learner_id").notNull(),
+  deckId: text("deck_id").notNull(),
+  front: text("front").notNull(),
+  back: text("back").notNull(),
+  source: text("source").notNull().default("manual"),
+  dueAt: text("due_at").notNull(),
+  intervalDays: integer("interval_days").notNull().default(0),
+  ease: integer("ease").notNull().default(250),
+  repetitions: integer("repetitions").notNull().default(0),
+  lapses: integer("lapses").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T12:00:00+07:00",
+  "title": "Design System: เรียนต่อ",
+  "extensions": {
+    "colorMeta": {
+      "teal": { "role": "primary", "displayName": "Study Teal" },
+      "deep-teal": { "role": "primary", "displayName": "Deep Teal" },
+      "paper": { "role": "neutral", "displayName": "Study Paper" },
+      "coral": { "role": "accent", "displayName": "Course Coral" }
+    },
+    "breakpoints": [
+      { "name": "mobile", "value": "720px" },
+      { "name": "compact", "value": "1000px" }
+    ],
+    "shadows": [
+      { "name": "subtle-card", "value": "0 8px 30px #153b4308", "purpose": "Lift key work surfaces from the study background" }
+    ],
+    "motion": [
+      { "name": "control", "value": "150ms ease-out", "purpose": "Quick feedback on primary actions" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action within a study step.",
+      "html": "<button class=\"ds-primary\">เริ่มทบทวน</button>",
+      "css": ".ds-primary{min-height:48px;padding:0 22px;border:0;border-radius:13px;background:#0b857e;color:#fff;font:700 16px Arial,sans-serif;cursor:pointer}.ds-primary:hover{background:#086f6a}.ds-primary:focus-visible{outline:3px solid #0b8a81;outline-offset:3px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Supporting action on a work surface.",
+      "html": "<button class=\"ds-secondary\">สร้างการ์ดเอง</button>",
+      "css": ".ds-secondary{min-height:48px;padding:0 22px;border:1px solid #d7e2e1;border-radius:13px;background:#fff;color:#22444b;font:700 16px Arial,sans-serif;cursor:pointer}.ds-secondary:hover{background:#f3faf8}.ds-secondary:focus-visible{outline:3px solid #0b8a81;outline-offset:3px}"
+    },
+    {
+      "name": "Course Row",
+      "kind": "card",
+      "description": "Full-width entry into a course.",
+      "html": "<button class=\"ds-row\"><strong>Microsoft DP-900</strong><small>ความเข้าใจข้อมูลและบริการ Azure</small></button>",
+      "css": ".ds-row{display:flex;flex-direction:column;gap:5px;width:100%;padding:17px 20px;border:1px solid #dbe7e4;border-radius:14px;background:#fff;color:#173d42;text-align:left;font:16px Arial,sans-serif;cursor:pointer}.ds-row small{color:#607a7d;font-size:14px}.ds-row:hover{border-color:#4dad9e}.ds-row:focus-visible{outline:3px solid #0b8a81;outline-offset:3px}"
+    },
+    {
+      "name": "Card Editor Field",
+      "kind": "input",
+      "description": "Text answer or flashcard entry.",
+      "html": "<textarea class=\"ds-field\" aria-label=\"คำตอบ\" placeholder=\"ใส่คำตอบ\"></textarea>",
+      "css": ".ds-field{width:100%;min-height:86px;padding:13px 15px;border:1px solid #bfd4d0;border-radius:10px;background:#fff;color:#173f44;font:16px Arial,sans-serif}.ds-field:focus-visible{outline:3px solid #0b8a81;outline-offset:3px}"
+    },
+    {
+      "name": "Mobile Navigation",
+      "kind": "nav",
+      "description": "Persistent wayfinding for study and cards on phones.",
+      "html": "<nav class=\"ds-nav\"><button class=\"active\">หน้าเรียน</button><button>การ์ด</button><button>ผู้เรียน</button></nav>",
+      "css": ".ds-nav{display:flex;gap:8px;padding:8px;border-top:1px solid #dce8e5;background:#fff}.ds-nav button{flex:1;min-height:48px;border:0;border-radius:9px;background:transparent;color:#5f7a7c;font:700 14px Arial,sans-serif}.ds-nav button.active{background:#e9f6f1;color:#087d74}.ds-nav button:focus-visible{outline:3px solid #0b8a81;outline-offset:3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "โต๊ะเรียนที่พร้อมใช้งาน",
+    "overview": "เว็บเป็นเครื่องมือทำงานเรียนประจำวัน ผู้เรียนควรเห็นงานหลักและเริ่มทำได้ทันที",
+    "keyCharacteristics": ["เมนูตรงไปตรงมา", "พื้นที่อ่านโล่ง", "สี teal สม่ำเสมอ", "สถานะตอบและกำหนดทวนชัดเจน"],
+    "dos": ["ให้โจทย์หรือการ์ดเป็นสิ่งแรกที่เห็นเมื่อเข้าสู่โหมดทำงาน", "แยกสถานะรอทวนและจำนวนการ์ดอย่างชัดเจน"],
+    "donts": ["ซ่อนเมนูสำคัญไว้หลังแถบด้านข้างที่หายไปบนมือถือ", "ใส่สถิติหรือการ์ดตกแต่งที่ขวางการเริ่มเรียน"]
+  }
+}
