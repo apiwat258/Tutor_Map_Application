@@ -33,7 +33,7 @@ function summarize(lesson: Lesson, answers: Record<string, Answer>, elapsedSecon
   const details = lesson.questions.map((question) => {
     const submitted = answers[question.id];
     const skipped = !isAnswered(question, submitted);
-    return { id: question.id, prompt: question.prompt, part: question.part ?? "แบบฝึก", kind: question.kind ?? "single", topic: question.topic, passage: question.passage, passages: question.passages, caseStudy: question.caseStudy, screen: question.screen, audioText: question.audioText, imageUrl: question.imageUrl, audioUrl: question.audioUrl, selected: submitted?.selected ?? null, selectedMany: submitted?.selectedMany ?? [], text: submitted?.text ?? "", answer: question.answer, answers: question.answers, answerText: question.answerText, items: question.items, regions: question.regions, section: question.section, hasAttachment: false, correct: grade(question, submitted), skipped, guessed: Boolean(submitted?.guessed), note: submitted?.note ?? "", timeSeconds: submitted?.timeSeconds ?? 0, explanation: question.explanation, options: question.options ?? [], rubric: question.rubric ?? [] };
+    return { id: question.id, prompt: question.prompt, part: question.part ?? "แบบฝึก", kind: question.kind ?? "single", topic: question.topic, passage: question.passage, passages: question.passages, caseStudy: question.caseStudy, screen: question.screen, audioText: question.audioText, imageUrl: question.imageUrl, audioUrl: question.audioUrl, selected: submitted?.selected ?? null, selectedMany: submitted?.selectedMany ?? [], text: submitted?.text ?? "", answer: question.answer, answers: question.answers, answerText: question.answerText, items: question.items, regions: question.regions, section: question.section, hasAttachment: false, correct: grade(question, submitted), skipped, guessed: Boolean(submitted?.guessed), note: submitted?.note ?? "", timeSeconds: submitted?.timeSeconds ?? 0, explanation: question.explanation, options: question.options ?? [], rubric: question.rubric ?? [], manualFeedback: "", reviewedAt: null as string | null };
   });
   const answered = details.filter((item) => !item.skipped).length;
   if (answered === 0) return null;
@@ -53,7 +53,7 @@ function makeNextPlan(courseId: string, day: number, result: NonNullable<ReturnT
     .sort((a, b) => Number(Boolean(b.note)) - Number(Boolean(a.note)) || Number(b.guessed) - Number(a.guessed));
   const review = [...new Set(attention.map((item) => item.topic))].slice(0, 2);
   const topic = review.length ? review.join(" และ ") : "ทวนสั้น ๆ จากวันนี้";
-  const reviewNotes = attention.slice(0, 3).map((item) => ({ topic: item.topic, note: item.note ? `ผู้เรียนจดไว้: ${item.note} · ทวน: ${item.explanation}` : item.explanation }));
+  const reviewNotes = attention.slice(0, 3).map((item) => ({ topic: item.topic, note: [item.note && `ผู้เรียนจดไว้: ${item.note}`, item.manualFeedback && `ผลตรวจ: ${item.manualFeedback}`, `ทวน: ${item.explanation}`].filter(Boolean).join(" · ") }));
   const steps = [
     { title: `ทวน ${topic}`, minutes: review.length ? 15 : 5, description: review.length ? "อ่านเหตุผลของข้อที่ผิดหรือเดา แล้วลองอธิบายเองก่อนดูเฉลย" : "ตอบจากความจำก่อนเปิดเนื้อหา" },
     { title: next ? `เรียน ${next.title}` : "ทวนหัวข้อที่ยังไม่แม่น", minutes: next ? Math.max(15, Math.round(next.duration * 0.4)) : 20, description: next ? next.subtitle : "เลือกจากข้อผิดหรือข้อที่เดาในรอบล่าสุด", sourceUrl: next?.sourceUrl },
@@ -109,13 +109,31 @@ export async function POST(request: Request) {
     await getDb().insert(modulePlans).values({ id: `${learnerId}:${courseId}`, learnerId, courseId, startedOn: bangkokToday() }).onConflictDoNothing();
     return NextResponse.json({ saved: true });
   }
-  if (!validPair(learnerId, courseId) || !lessonFor(courseId, day) || !["save", "complete", "reflect"].includes(action)) return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+  if (!validPair(learnerId, courseId) || !lessonFor(courseId, day) || !["save", "complete", "reflect", "review"].includes(action)) return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
   const id = `${learnerId}:${courseId}:${day}`;
   const db = getDb();
   const existing = await db.select().from(attempts).where(eq(attempts.id, id)).limit(1);
   const priorRows = day > 1 ? await db.select().from(attempts).where(eq(attempts.id, `${learnerId}:${courseId}:${day - 1}`)).limit(1) : [];
   const previousResult = priorRows[0]?.status === "completed" ? parseJson(priorRows[0].resultJson, null) as PriorResult | null : null;
   const lesson = lessonForAttempt(courseId, day, previousResult, existing[0])!;
+  if (action === "review") {
+    const row = existing[0];
+    if (!row || row.status !== "completed") return NextResponse.json({ error: "ยังไม่ได้ส่งข้อสอบ" }, { status: 409 });
+    const result = parseJson(row.resultJson, null) as NonNullable<ReturnType<typeof summarize>> | null;
+    const questionId = typeof body?.questionId === "string" ? body.questionId : "";
+    const verdict = body?.verdict;
+    const question = lesson.questions.find((item) => item.id === questionId);
+    const detail = result?.details.find((item) => item.id === questionId);
+    if (!result || !question || !detail || detail.skipped || !["written", "paper", "checklist"].includes(question.kind ?? "") || !["met", "needs_practice"].includes(String(verdict))) return NextResponse.json({ error: "ตรวจข้อนี้ไม่ได้" }, { status: 400 });
+    detail.correct = verdict === "met";
+    detail.manualFeedback = typeof body?.feedback === "string" ? body.feedback.trim().slice(0, 1500) : "";
+    detail.reviewedAt = new Date().toISOString();
+    result.pendingReview = result.details.filter((item) => item.correct === null && !item.skipped).length;
+    result.focus = [...new Set(result.details.filter((item) => item.skipped || item.correct === false || item.guessed || item.correct === null).map((item) => item.topic))];
+    const nextPlan = makeNextPlan(courseId, day, result);
+    await db.update(attempts).set({ resultJson: JSON.stringify(result), nextPlanJson: JSON.stringify(nextPlan), updatedAt: new Date().toISOString() }).where(eq(attempts.id, id));
+    return NextResponse.json({ saved: true, result, nextPlan }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (action === "reflect") {
     const row = existing[0];
     if (!row || row.status !== "completed") return NextResponse.json({ error: "ยังไม่ได้ส่งข้อสอบ" }, { status: 409 });
