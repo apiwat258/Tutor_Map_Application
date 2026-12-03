@@ -10,8 +10,8 @@ function dateLabel(date: string | null) {
   return new Date(`${date.slice(0, 10)}T12:00:00.000Z`).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric" });
 }
 
-export function ModuleOverview({ title, description, learnerName, progress, planReason, quizStarted, onBack, onOpenLesson, onResumeQuiz, onOpenCards, onOpenResult }: {
-  title: string; description: string; learnerName: string; progress: ModuleProgress | null; planReason?: string; quizStarted: boolean;
+export function ModuleOverview({ courseId, title, description, learnerName, progress, planReason, quizStarted, onBack, onOpenLesson, onResumeQuiz, onOpenCards, onOpenResult }: {
+  courseId: string; title: string; description: string; learnerName: string; progress: ModuleProgress | null; planReason?: string; quizStarted: boolean;
   onBack: () => void; onOpenLesson: () => void; onResumeQuiz: () => void; onOpenCards: () => void; onOpenResult: () => void;
 }) {
   const roadmap = progress?.roadmap ?? [];
@@ -34,6 +34,16 @@ export function ModuleOverview({ title, description, learnerName, progress, plan
       <button className="module-inline-cards" onClick={onOpenCards}><Layers3 size={17} /> ทวนการ์ดของวิชานี้</button>
     </header>
 
+    {courseId === "dp900" && current && <section className="module-next" aria-labelledby="module-next-title">
+      <div className="module-next-main">
+        <span className="module-next-day">เริ่มตรงนี้ · Day {current.day} · {dateLabel(current.scheduledOn)}</span>
+        <h2 id="module-next-title">{current.title}</h2>
+        <p>{current.subtitle}</p>
+        <div className="module-next-actions"><button className="primary-button" onClick={onOpenLesson}><BookOpen size={18} /> {current.day === 1 ? "เริ่มเรียนวันแรก" : "เปิดบทเรียนวันนี้"}</button><button className="secondary-button" onClick={onResumeQuiz}>{quizStarted ? <RotateCcw size={17} /> : <Play size={17} />}{quizStarted ? "ทำข้อสอบต่อ" : "ดูแบบทดสอบ"}</button></div>
+      </div>
+      <ol className="module-next-steps"><li>อ่านเนื้อหาและตัวอย่าง</li><li>ทำแบบทดสอบ {current.questionCount} ข้อ · {current.quizMinutes} นาที</li><li>บันทึกข้อที่ไม่มั่นใจหลังส่ง แล้วดูแผนวันถัดไป</li></ol>
+    </section>}
+
     {!progress ? <div className="loading-card">กำลังโหลดแผนการเรียน...</div> : <div className="module-layout">
       <section className="module-roadmap" aria-labelledby="roadmap-title">
         <div className="module-section-head"><div><span className="eyebrow">YOUR ROADMAP</span><h2 id="roadmap-title">แผนการเรียนรายวัน</h2></div><small>วันที่แนะนำเริ่มนับจากวันที่เปิดโมดูล</small></div>
@@ -43,9 +53,9 @@ export function ModuleOverview({ title, description, learnerName, progress, plan
             <div className="roadmap-meta"><span>DAY {day.day}</span><span><CalendarDays size={14} /> {dateLabel(day.scheduledOn)}</span></div>
             <h3>{day.title}</h3><p>{day.subtitle}</p>
             <div className="roadmap-details"><span>{day.duration} นาทีเรียน</span><span>{day.questionCount} ข้อทดสอบ</span>{day.completedAt && <span>บันทึกผล {dateLabel(day.completedAt)}</span>}</div>
-            {day.status === "current" && <div className="roadmap-actions"><button className="primary-button" onClick={onOpenLesson}><BookOpen size={17} /> เปิดเนื้อหา</button><button className="secondary-button" onClick={onResumeQuiz}>{quizStarted ? <RotateCcw size={17} /> : <Play size={17} />}{quizStarted ? "ทำข้อสอบต่อ" : "ดูแบบทดสอบ"}</button></div>}
+            {day.status === "current" && (courseId === "dp900" ? <div className="roadmap-actions"><button className="text-button" onClick={onOpenLesson}>เปิดบทเรียน <span aria-hidden="true">→</span></button></div> : <div className="roadmap-actions"><button className="primary-button" onClick={onOpenLesson}><BookOpen size={17} /> เปิดเนื้อหา</button><button className="secondary-button" onClick={onResumeQuiz}>{quizStarted ? <RotateCcw size={17} /> : <Play size={17} />}{quizStarted ? "ทำข้อสอบต่อ" : "ดูแบบทดสอบ"}</button></div>)}
           </div>
-          <span className={`roadmap-status ${day.status}`}>{day.status === "completed" ? "ทำแล้ว" : day.status === "current" ? "เรียนต่อ" : "ถัดไป"}</span>
+          <span className={`roadmap-status ${day.status}`}>{day.status === "completed" ? "ทำแล้ว" : day.status === "current" ? (quizStarted ? "เรียนต่อ" : "วันนี้") : "ถัดไป"}</span>
         </article>)}</div>
         {!current && <div className="module-finished"><Check size={22} /><strong>เรียนครบทุกวันที่เตรียมไว้แล้ว</strong><p>ทวนด้วยการ์ดหรือกลับไปดูผลล่าสุดได้</p></div>}
       </section>

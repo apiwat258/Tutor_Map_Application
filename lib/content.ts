@@ -35,11 +35,11 @@ export const lessons: Record<string, Lesson[]> = {
       ] },
   ],
   dp900: [
-    { day: 1, title: "พื้นฐานข้อมูลและวัดจุดเริ่ม", subtitle: "Core data concepts · แบบประเมินก่อนเรียน", duration: 60, quizMinutes: 12,
+    { day: 1, title: "พื้นฐานข้อมูลและวัดจุดเริ่ม", subtitle: "Core data concepts · แบบประเมินวันแรก", duration: 60, quizMinutes: 12,
       sourceUrl: "https://drive.google.com/drive/folders/1W2-jDTCCJCJ_IHuriveJW8RPfJP237oV",
       contentUrl: "https://drive.google.com/file/d/17NMg_-lUJRFtmAFKE6UiMXF1MAyul7v5/preview",
       audioUrl: "https://drive.google.com/file/d/14mYxZNDZnKY_WVHca_Cf3eVIfHDgHbN_/view?usp=drivesdk",
-      intro: "ลองตอบก่อนเปิดเนื้อหาเพื่อเห็นพื้นฐานจริง จากนั้นอ่านเนื้อหาและตรวจเหตุผล แพ็ก Drive มีสไลด์ แบบทดสอบฉบับเต็ม เสียงทบทวน และเฉลย",
+      intro: "อ่านแนวคิดพื้นฐานเรื่องชนิดข้อมูล รูปแบบงาน และบทบาทคนทำงานข้อมูล จากนั้นทำแบบทดสอบวันแรกเพื่อดูหัวข้อที่ควรทวนต่อ แพ็ก Drive มีสไลด์ เสียงทบทวน และไฟล์ประกอบ",
       notes: ["Structured data มี schema ชัด เช่น ตารางยอดขายที่แต่ละแถวมีคอลัมน์เดียวกัน; semi-structured มีโครงสร้างยืดหยุ่น เช่น JSON", "Transactional workload เน้นบันทึก/แก้ธุรกรรมแต่ละรายการ ส่วน analytical workload เน้นรวมข้อมูลเพื่อหาความหมายหรือแนวโน้ม", "Data Engineer มักเตรียมและเคลื่อนย้ายข้อมูล, Data Analyst ใช้ข้อมูลเพื่อตอบคำถามและสื่อสารผล"],
       questions: [
         { id: "d1q1", topic: "ชนิดข้อมูล", prompt: "รายการขายในตารางที่มีคอลัมน์รหัสสินค้า วันที่ และจำนวน เป็นข้อมูลแบบใด?", options: ["Structured", "Semi-structured", "Unstructured", "Streaming"], answer: 0, explanation: "ข้อมูลมี schema และคอลัมน์ชัดเจน จึงเป็น structured data" },
