@@ -28,7 +28,7 @@ function summarize(courseId: string, day: number, answers: Record<string, Answer
   const details = lesson.questions.map((question) => {
     const submitted = answers[question.id];
     const skipped = !isAnswered(question, submitted);
-    return { id: question.id, part: question.part ?? "แบบฝึก", kind: question.kind ?? "single", topic: question.topic, selected: submitted?.selected ?? null, selectedMany: submitted?.selectedMany ?? [], text: submitted?.text ?? "", answer: question.answer, answers: question.answers, correct: grade(question, submitted), skipped, guessed: Boolean(submitted?.guessed), note: submitted?.note ?? "", timeSeconds: submitted?.timeSeconds ?? 0, explanation: question.explanation, options: question.options ?? [], rubric: question.rubric ?? [] };
+    return { id: question.id, prompt: question.prompt, part: question.part ?? "แบบฝึก", kind: question.kind ?? "single", topic: question.topic, selected: submitted?.selected ?? null, selectedMany: submitted?.selectedMany ?? [], text: submitted?.text ?? "", answer: question.answer, answers: question.answers, correct: grade(question, submitted), skipped, guessed: Boolean(submitted?.guessed), note: submitted?.note ?? "", timeSeconds: submitted?.timeSeconds ?? 0, explanation: question.explanation, options: question.options ?? [], rubric: question.rubric ?? [] };
   });
   const answered = details.filter((item) => !item.skipped).length;
   if (answered === 0) return null;
@@ -36,14 +36,17 @@ function summarize(courseId: string, day: number, answers: Record<string, Answer
   const autoTotal = details.filter((item) => item.correct !== null).length;
   const pendingReview = details.filter((item) => item.correct === null && !item.skipped).length;
   const focus = [...new Set(details.filter((item) => item.skipped || item.correct === false || item.guessed || item.correct === null).map((item) => item.topic))];
-  return { answered, correct, autoTotal, pendingReview, total: details.length, guessed: details.filter((item) => item.guessed).length, skipped: details.filter((item) => item.skipped).length, elapsedSeconds, focus, details };
+  const guessed = details.filter((item) => item.guessed).length;
+  return { day, answered, correct, autoTotal, pendingReview, total: details.length, guessed, skipped: details.filter((item) => item.skipped).length, elapsedSeconds, focus, reflectionDone: guessed === 0, details };
 }
 
 function makeNextPlan(courseId: string, day: number, result: NonNullable<ReturnType<typeof summarize>>) {
   const next = lessonFor(courseId, day + 1);
-  const review = result.focus.slice(0, 2);
+  const attention = result.details.filter((item) => item.skipped || item.correct === false || item.correct === null || item.guessed)
+    .sort((a, b) => Number(Boolean(b.note)) - Number(Boolean(a.note)) || Number(b.guessed) - Number(a.guessed));
+  const review = [...new Set(attention.map((item) => item.topic))].slice(0, 2);
   const topic = review.length ? review.join(" และ ") : "ทวนสั้น ๆ จากวันนี้";
-  const reviewNotes = result.details.filter((item) => item.skipped || item.correct === false || item.correct === null || item.guessed).slice(0, 3).map((item) => ({ topic: item.topic, note: item.explanation }));
+  const reviewNotes = attention.slice(0, 3).map((item) => ({ topic: item.topic, note: item.note ? `ผู้เรียนจดไว้: ${item.note} · ทวน: ${item.explanation}` : item.explanation }));
   const steps = [
     { title: `ทวน ${topic}`, minutes: review.length ? 15 : 5, description: review.length ? "อ่านเหตุผลของข้อที่ผิดหรือเดา แล้วลองอธิบายเองก่อนดูเฉลย" : "ตอบจากความจำก่อนเปิดเนื้อหา" },
     { title: next ? `เรียน ${next.title}` : "ทวนหัวข้อที่ยังไม่แม่น", minutes: next ? Math.max(15, Math.round(next.duration * 0.4)) : 20, description: next ? next.subtitle : "เลือกจากข้อผิดหรือข้อที่เดาในรอบล่าสุด", sourceUrl: next?.sourceUrl },
@@ -74,17 +77,38 @@ export async function POST(request: Request) {
   const courseId = typeof body?.courseId === "string" ? body.courseId : "";
   const day = Number(body?.day);
   const action = typeof body?.action === "string" ? body.action : "";
-  if (!validPair(learnerId, courseId) || !lessonFor(courseId, day) || !["save", "complete"].includes(action)) return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+  if (!validPair(learnerId, courseId) || !lessonFor(courseId, day) || !["save", "complete", "reflect"].includes(action)) return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
   const lesson = lessonFor(courseId, day)!;
+  const id = `${learnerId}:${courseId}:${day}`;
+  const db = getDb();
+  const existing = await db.select().from(attempts).where(eq(attempts.id, id)).limit(1);
+  if (action === "reflect") {
+    const row = existing[0];
+    if (!row || row.status !== "completed") return NextResponse.json({ error: "ยังไม่ได้ส่งข้อสอบ" }, { status: 409 });
+    const result = parseJson(row.resultJson, null) as NonNullable<ReturnType<typeof summarize>> | null;
+    if (!result) return NextResponse.json({ error: "ไม่พบผลข้อสอบ" }, { status: 409 });
+    const storedAnswers = parseJson(row.answersJson, {}) as Record<string, unknown>;
+    const notes = body?.notes && typeof body.notes === "object" && !Array.isArray(body.notes) ? body.notes as Record<string, unknown> : {};
+    for (const detail of result.details) {
+      if (!detail.guessed) continue;
+      const question = lesson.questions.find((item) => item.id === detail.id);
+      if (!question) continue;
+      const submittedNote = notes[detail.id];
+      const note = typeof submittedNote === "string" ? submittedNote.trim().slice(0, 1500) : detail.note;
+      detail.note = note;
+      storedAnswers[detail.id] = { ...normalizeAnswer(question, storedAnswers[detail.id]), note };
+    }
+    result.reflectionDone = true;
+    const nextPlan = makeNextPlan(courseId, day, result);
+    await db.update(attempts).set({ answersJson: JSON.stringify(storedAnswers), resultJson: JSON.stringify(result), nextPlanJson: JSON.stringify(nextPlan), updatedAt: new Date().toISOString() }).where(eq(attempts.id, id));
+    return NextResponse.json({ saved: true, result, nextPlan }, { headers: { "Cache-Control": "no-store" } });
+  }
   const raw = body?.answers && typeof body.answers === "object" && !Array.isArray(body.answers) ? body.answers as Record<string, unknown> : {};
   const answers: Record<string, Answer> = {};
   for (const question of lesson.questions) answers[question.id] = normalizeAnswer(question, raw[question.id]);
   const elapsedSeconds = Math.min(86400, Math.max(0, Math.floor(Number(body?.elapsedSeconds) || 0)));
   const quizStarted = body?.quizStarted === true;
   const maxReached = Math.min(lesson.questions.length - 1, Math.max(0, Math.floor(Number(body?.maxReached) || 0)));
-  const id = `${learnerId}:${courseId}:${day}`;
-  const db = getDb();
-  const existing = await db.select().from(attempts).where(eq(attempts.id, id)).limit(1);
   if (existing[0]?.status === "completed") return NextResponse.json({ error: "รอบนี้ส่งแล้ว" }, { status: 409 });
   const result = action === "complete" ? summarize(courseId, day, answers, elapsedSeconds) : null;
   if (action === "complete" && (!quizStarted || !result)) return NextResponse.json({ error: "เริ่มข้อสอบและตอบอย่างน้อยหนึ่งข้อก่อนส่ง" }, { status: 400 });
