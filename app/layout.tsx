@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "เรียนต่อ — พื้นที่เรียนและทำแบบทดสอบ",
-  description: "เรียนตามลำดับ จับเวลา บันทึกผล และรับแผนวันถัดไป",
+  title: "Learning Module — Roadmap และแบบทดสอบ",
+  description: "เลือกผู้เรียน เปิดโมดูล เรียนตาม roadmap ทำแบบทดสอบและทวนด้วยการ์ด",
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

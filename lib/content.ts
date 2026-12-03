@@ -1,5 +1,6 @@
 import type { Question } from "@/lib/assessment";
 import { formatLessons } from "@/lib/format-content";
+import { moduleLessons } from "@/lib/module-content";
 
 export type Lesson = { day: number; title: string; subtitle: string; duration: number; quizMinutes: number; sourceUrl: string; contentUrl?: string; audioUrl?: string; intro: string; notes: string[]; questions: Question[] };
 
@@ -70,6 +71,8 @@ export const lessons: Record<string, Lesson[]> = {
       ] },
   ],
   ...formatLessons,
+  ...moduleLessons,
+  toeic: [{ ...moduleLessons.toeic[0], questions: formatLessons.toeic_formats[0].questions }, moduleLessons.toeic[1]],
 };
 
 export function lessonFor(courseId: string, day: number) { return lessons[courseId]?.find((lesson) => lesson.day === day); }

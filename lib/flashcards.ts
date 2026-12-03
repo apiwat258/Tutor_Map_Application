@@ -2,6 +2,8 @@ import type { Question } from "./assessment";
 
 export const decks = [
   { id: "dp900", learnerId: "mark", title: "DP-900", description: "แนวคิดข้อมูลและ Azure", tone: "blue" },
+  { id: "it_fundamentals", learnerId: "mark", title: "IT Fundamentals", description: "คอมพิวเตอร์และเว็บ", tone: "blue" },
+  { id: "ai_fundamentals", learnerId: "mark", title: "AI Fundamentals", description: "แนวคิด AI และการใช้อย่างรับผิดชอบ", tone: "coral" },
   { id: "nl", learnerId: "mark", title: "NL แพทย์", description: "ศัพท์และแนวคิดพื้นฐาน", tone: "coral" },
   { id: "toeic", learnerId: "mark", title: "TOEIC", description: "ศัพท์และไวยากรณ์", tone: "blue" },
   { id: "hsk4", learnerId: "sister", title: "HSK 4", description: "คำศัพท์และประโยคจีน", tone: "coral" },
@@ -24,6 +26,8 @@ export function examCardFront(question: Question): string | null {
 }
 
 export function deckForCourse(courseId: string): DeckId | null {
+  if (courseId === "it_fundamentals") return "it_fundamentals";
+  if (courseId === "ai_fundamentals") return "ai_fundamentals";
   if (courseId.startsWith("hsk4")) return "hsk4";
   if (courseId.startsWith("dp900")) return "dp900";
   if (courseId.startsWith("nl")) return "nl";
@@ -32,6 +36,18 @@ export function deckForCourse(courseId: string): DeckId | null {
 }
 
 export const starterCards: Record<DeckId, { front: string; back: string }[]> = {
+  it_fundamentals: [
+    { front: "RAM กับ SSD ต่างกันอย่างไร?", back: "RAM เก็บข้อมูลที่กำลังใช้งานชั่วคราว ส่วน SSD เก็บไฟล์ระยะยาว" },
+    { front: "ระบบปฏิบัติการทำหน้าที่อะไร?", back: "จัดการทรัพยากรเครื่องและช่วยให้แอปใช้ฮาร์ดแวร์ได้" },
+    { front: "เว็บเบราว์เซอร์ทำอะไรเมื่อเปิด URL?", back: "ส่งคำขอไปยังเว็บเซิร์ฟเวอร์ แล้วแสดงข้อมูลที่ได้รับกลับมา" },
+    { front: "DNS ใช้เพื่ออะไร?", back: "ช่วยจับคู่ชื่อโดเมนกับที่อยู่ของปลายทางบนเครือข่าย" },
+  ],
+  ai_fundamentals: [
+    { front: "Machine Learning คืออะไร?", back: "แนวทางที่ฝึกโมเดลให้เรียนรูปแบบจากข้อมูล" },
+    { front: "ทำไมต้องแยกข้อมูลทดสอบ?", back: "เพื่อประเมินโมเดลกับข้อมูลที่ไม่เคยเห็นระหว่างฝึก" },
+    { front: "Generative AI ต้องตรวจอะไรหลังได้คำตอบ?", back: "ตรวจข้อเท็จจริงและบริบท เพราะคำตอบที่ดูมั่นใจอาจผิด" },
+    { front: "Prompt ที่ดีควรระบุอะไร?", back: "งาน บริบท รูปแบบคำตอบ และข้อจำกัดที่ต้องการ" },
+  ],
   hsk4: [
     { front: "免费 (miǎnfèi)", back: "ฟรี · 这本书是免费的。= หนังสือเล่มนี้ฟรี" },
     { front: "打扰 (dǎrǎo)", back: "รบกวน · 不好意思，打扰一下。= ขอโทษที่รบกวน" },

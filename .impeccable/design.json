@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-03T12:00:00+07:00",
-  "title": "Design System: เรียนต่อ",
+  "title": "Design System: Learning Module",
   "extensions": {
     "colorMeta": {
       "teal": { "role": "primary", "displayName": "Study Teal" },
@@ -10,8 +10,8 @@
       "coral": { "role": "accent", "displayName": "Course Coral" }
     },
     "breakpoints": [
-      { "name": "mobile", "value": "720px" },
-      { "name": "compact", "value": "1000px" }
+      { "name": "mobile", "value": "700px" },
+      { "name": "tablet", "value": "980px" }
     ],
     "shadows": [
       { "name": "subtle-card", "value": "0 8px 30px #153b4308", "purpose": "Lift key work surfaces from the study background" }

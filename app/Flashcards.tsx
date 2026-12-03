@@ -14,10 +14,10 @@ const ratings: { id: ReviewRating; label: string; hint: string }[] = [
   { id: "easy", label: "ง่าย", hint: "เว้นนานขึ้น" },
 ];
 
-export function Flashcards({ learnerId, learnerName, onBack }: { learnerId: string; learnerName: string; onBack: () => void }) {
+export function Flashcards({ learnerId, learnerName, initialDeckId = null, onBack }: { learnerId: string; learnerName: string; initialDeckId?: DeckId | null; onBack: () => void }) {
   const [cards, setCards] = useState<Card[]>([]);
-  const [deckId, setDeckId] = useState<DeckId | null>(null);
-  const [view, setView] = useState<View>("decks");
+  const [deckId, setDeckId] = useState<DeckId | null>(initialDeckId);
+  const [view, setView] = useState<View>(initialDeckId ? "review" : "decks");
   const [revealed, setRevealed] = useState(false);
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
@@ -77,7 +77,7 @@ export function Flashcards({ learnerId, learnerName, onBack }: { learnerId: stri
   }
 
   return <div className="flashcards-page">
-    <div className="cards-heading"><div><button className="back-button" onClick={view === "decks" ? onBack : () => { setView("decks"); setRevealed(false); }}><ArrowLeft size={17} /> {view === "decks" ? "กลับหน้าเรียน" : "ทุกชุดการ์ด"}</button><h1>{activeDeck ? activeDeck.title : "การ์ดทบทวน"}</h1><p>{activeDeck ? `ของ${learnerName} · ${activeDeck.description}` : `จำทีละใบ แล้วเลือกว่าแม่นแค่ไหน ระบบจะนัดทวนให้อีกครั้ง`}</p></div>{activeDeck && <span className="cards-due-badge">ถึงเวลาทวน {dueCards.length} ใบ</span>}</div>
+    <div className="cards-heading"><div><button className="back-button" onClick={view === "decks" || initialDeckId ? onBack : () => { setDeckId(null); setView("decks"); setRevealed(false); }}><ArrowLeft size={17} /> {initialDeckId ? "กลับโมดูล" : view === "decks" ? "กลับหน้าเรียน" : "ทุกชุดการ์ด"}</button><h1>{activeDeck ? activeDeck.title : "การ์ดทบทวน"}</h1><p>{activeDeck ? `ของ${learnerName} · ${activeDeck.description}` : `จำทีละใบ แล้วเลือกว่าแม่นแค่ไหน ระบบจะนัดทวนให้อีกครั้ง`}</p></div>{activeDeck && <span className="cards-due-badge">ถึงเวลาทวน {dueCards.length} ใบ</span>}</div>
     {error && <p className="inline-error" role="alert">{error}</p>}
     {loading ? <div className="cards-empty">กำลังโหลดการ์ด...</div> : view === "decks" ? <div className="deck-list">{myDecks.map((deck) => { const list = cards.filter((card) => card.deckId === deck.id); const due = list.filter((card) => new Date(card.dueAt).getTime() <= clock).length; return <button key={deck.id} className={`deck-row ${deck.tone}`} onClick={() => chooseDeck(deck.id)}><span className="deck-symbol"><Layers3 size={21} /></span><span className="deck-copy"><strong>{deck.title}</strong><small>{deck.description}</small></span><span className="deck-count">{due > 0 ? `${due} ใบรอทวน` : list.length ? "ทวนครบแล้ว" : "ยังไม่มีการ์ด"}</span></button>; })}</div> : <>
       <div className="cards-tabs"><button className={view === "review" ? "active" : ""} onClick={() => { setView("review"); setRevealed(false); }}><RotateCcw size={16} /> ทวนการ์ด</button><button className={view === "add" ? "active" : ""} onClick={() => setView("add")}><Plus size={16} /> เพิ่มการ์ด</button><button className={view === "library" ? "active" : ""} onClick={() => setView("library")}><BookOpen size={16} /> ทั้งหมด {deckCards.length}</button></div>

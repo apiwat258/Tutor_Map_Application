@@ -12,7 +12,15 @@ export const attempts = sqliteTable("attempts", {
   status: text("status").notNull().default("in_progress"),
   resultJson: text("result_json"),
   nextPlanJson: text("next_plan_json"),
+  completedAt: text("completed_at"),
   updatedAt: text("updated_at").notNull(),
+});
+
+export const modulePlans = sqliteTable("module_plans", {
+  id: text("id").primaryKey(),
+  learnerId: text("learner_id").notNull(),
+  courseId: text("course_id").notNull(),
+  startedOn: text("started_on").notNull(),
 });
 
 export const flashcards = sqliteTable("flashcards", {

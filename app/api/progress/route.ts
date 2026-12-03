@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { attempts } from "@/db/schema";
+import { attempts, modulePlans } from "@/db/schema";
 import { isAuthorized } from "@/lib/auth";
 import { lessonFor, lessons } from "@/lib/content";
 import { courses } from "@/lib/catalog";
 import { grade, isAnswered, normalizeAnswer, type Answer } from "@/lib/assessment";
+import { bangkokToday, studyDate } from "@/lib/module-roadmap";
 
 export const dynamic = "force-dynamic";
 
@@ -62,11 +63,16 @@ export async function GET(request: Request) {
   const courseId = url.searchParams.get("course") ?? "";
   if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "ไม่พบวิชา" }, { status: 400 });
   const rows = await getDb().select().from(attempts).where(and(eq(attempts.learnerId, learnerId), eq(attempts.courseId, courseId)));
+  const [modulePlan] = await getDb().select().from(modulePlans).where(eq(modulePlans.id, `${learnerId}:${courseId}`)).limit(1);
   const sorted = rows.sort((a, b) => a.day - b.day);
   const currentDay = lessons[courseId].find((lesson) => !sorted.some((row) => row.day === lesson.day && row.status === "completed"))?.day ?? null;
   const row = sorted.find((item) => item.day === currentDay);
   const lastCompleted = [...sorted].reverse().find((item) => item.status === "completed");
-  return NextResponse.json({ currentDay, lesson: currentDay ? publicLesson(courseId, currentDay) : null, progress: row ? { answers: parseJson(row.answersJson, {}), elapsedSeconds: row.elapsedSeconds, quizStarted: row.quizStarted, maxReached: row.maxReached, status: row.status } : null, lastResult: lastCompleted ? parseJson(lastCompleted.resultJson, null) : null, nextPlan: lastCompleted ? parseJson(lastCompleted.nextPlanJson, null) : null, completedDays: sorted.filter((item) => item.status === "completed").map((item) => item.day) }, { headers: { "Cache-Control": "no-store" } });
+  const roadmap = lessons[courseId].map((lesson) => {
+    const attempt = sorted.find((item) => item.day === lesson.day);
+    return { day: lesson.day, title: lesson.title, subtitle: lesson.subtitle, duration: lesson.duration, quizMinutes: lesson.quizMinutes, questionCount: lesson.questions.length, scheduledOn: modulePlan ? studyDate(modulePlan.startedOn, lesson.day) : null, completedAt: attempt?.status === "completed" ? attempt.completedAt ?? attempt.updatedAt : null, status: attempt?.status === "completed" ? "completed" : lesson.day === currentDay ? "current" : "upcoming" };
+  });
+  return NextResponse.json({ currentDay, lesson: currentDay ? publicLesson(courseId, currentDay) : null, progress: row ? { answers: parseJson(row.answersJson, {}), elapsedSeconds: row.elapsedSeconds, quizStarted: row.quizStarted, maxReached: row.maxReached, status: row.status } : null, lastResult: lastCompleted ? parseJson(lastCompleted.resultJson, null) : null, nextPlan: lastCompleted ? parseJson(lastCompleted.nextPlanJson, null) : null, completedDays: sorted.filter((item) => item.status === "completed").map((item) => item.day), roadmap, startedOn: modulePlan?.startedOn ?? null }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
@@ -77,6 +83,11 @@ export async function POST(request: Request) {
   const courseId = typeof body?.courseId === "string" ? body.courseId : "";
   const day = Number(body?.day);
   const action = typeof body?.action === "string" ? body.action : "";
+  if (action === "startModule") {
+    if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "ไม่พบวิชา" }, { status: 400 });
+    await getDb().insert(modulePlans).values({ id: `${learnerId}:${courseId}`, learnerId, courseId, startedOn: bangkokToday() }).onConflictDoNothing();
+    return NextResponse.json({ saved: true });
+  }
   if (!validPair(learnerId, courseId) || !lessonFor(courseId, day) || !["save", "complete", "reflect"].includes(action)) return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
   const lesson = lessonFor(courseId, day)!;
   const id = `${learnerId}:${courseId}:${day}`;
@@ -113,7 +124,8 @@ export async function POST(request: Request) {
   const result = action === "complete" ? summarize(courseId, day, answers, elapsedSeconds) : null;
   if (action === "complete" && (!quizStarted || !result)) return NextResponse.json({ error: "เริ่มข้อสอบและตอบอย่างน้อยหนึ่งข้อก่อนส่ง" }, { status: 400 });
   const nextPlan = result ? makeNextPlan(courseId, day, result) : null;
-  const values = { id, learnerId, courseId, day, answersJson: JSON.stringify(answers), elapsedSeconds, quizStarted, maxReached, status: result ? "completed" : "in_progress", resultJson: result ? JSON.stringify(result) : null, nextPlanJson: nextPlan ? JSON.stringify(nextPlan) : null, updatedAt: new Date().toISOString() };
+  const now = new Date().toISOString();
+  const values = { id, learnerId, courseId, day, answersJson: JSON.stringify(answers), elapsedSeconds, quizStarted, maxReached, status: result ? "completed" : "in_progress", resultJson: result ? JSON.stringify(result) : null, nextPlanJson: nextPlan ? JSON.stringify(nextPlan) : null, completedAt: result ? now : null, updatedAt: now };
   await db.insert(attempts).values(values).onConflictDoUpdate({ target: attempts.id, set: values });
   return NextResponse.json({ saved: true, result, nextPlan }, { headers: { "Cache-Control": "no-store" } });
 }
