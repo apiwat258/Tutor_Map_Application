@@ -118,3 +118,20 @@ textarea,input{caret-color:#087f79}
 @media(max-width:1050px){.module-next{grid-template-columns:1fr}.module-next-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.module-next-steps li{align-items:flex-start}}
 @media(max-width:800px){.day-one-intro{align-items:start;flex-direction:column}.day-one-start{align-self:flex-start}.day-one-layout{grid-template-columns:1fr}}
 @media(max-width:700px){.module-next{padding:20px;gap:19px}.module-next h2{font-size:1.3rem}.module-next-actions>*{flex:1 1 100%}.module-next-steps{grid-template-columns:1fr}.day-one-intro{padding:22px 19px;gap:17px}.day-one-intro h1{font-size:1.8rem}.day-one-start{width:100%}.day-one-sequence{gap:13px;padding:19px 0}.day-one-sequence>div{grid-template-columns:28px 1fr;padding:0}.day-one-sequence>div+div{padding-left:0;border-left:0}.day-one-sequence{grid-template-columns:1fr}.day-one-layout{margin-top:23px;gap:18px}.day-one-section-heading{align-items:start}.day-one-topics{padding:0 18px}.day-one-topic{gap:12px;padding:20px 0}.day-one-exam-callout{flex-direction:column;align-items:stretch;padding:21px}.day-one-exam-callout .primary-button{width:100%}}
+
+/* Assessment-first navigation and result guidance */
+.mobile-nav.assessment-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+.module-side-card.assessment>svg{color:#0b8176}
+.module-side-card.assessment h2{margin:10px 0 7px}
+.module-side-card.assessment p{margin-bottom:0}
+@media(max-width:700px){.module-aside .module-side-card{display:block}.module-side-card.assessment{padding:18px}}
+.topic-summary{margin-top:20px;padding:23px 26px;border:1px solid #d9e6e2;border-radius:16px;background:#fff}
+.topic-summary-head h2{font-size:1.32rem;margin:0 0 5px}
+.topic-summary-head p{margin:0;color:#527173;line-height:1.6;font-size:.91rem}
+.topic-summary-list{margin-top:18px;border-top:1px solid #e1ebe7}
+.topic-summary-row{display:grid;grid-template-columns:minmax(140px,1fr) minmax(160px,1.3fr) auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid #e1ebe7}
+.topic-summary-row:last-child{border-bottom:0;padding-bottom:0}
+.topic-summary-row strong{color:#22484b}
+.topic-summary-row span{color:#276963;font-size:.89rem}
+.topic-summary-row small{color:#5c7779;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.topic-summary{padding:20px}.topic-summary-row{grid-template-columns:1fr;gap:3px}}

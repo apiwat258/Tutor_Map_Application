@@ -1,24 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Check, ChevronLeft, FileText, Headphones, Layers3, LockKeyhole, LogOut, Pause, Play, RotateCcw, Sparkles, Timer } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, Download, FileText, Headphones, LockKeyhole, LogOut, Pause, Play, RotateCcw, Sparkles, Timer } from "lucide-react";
 import { courses, learners } from "@/lib/catalog";
 import { QuestionResponse } from "@/app/QuestionResponse";
 import { PaperAttachment } from "@/app/PaperAttachment";
-import { Flashcards } from "@/app/Flashcards";
 import { ModuleOverview, type RoadmapDay } from "@/app/ModuleOverview";
 import { ModuleDashboard } from "@/app/ModuleDashboard";
 import { Dp900DayOne } from "@/app/Dp900DayOne";
-import { deckForCourse } from "@/lib/flashcards";
+import { ankiRows, ankiTsv } from "@/lib/anki-export";
+import { topicResults } from "@/lib/result-insights";
 import { emptyAnswer, isAnswered, type Answer, type Question } from "@/lib/assessment";
 
 type PublicQuestion = Omit<Question, "answer" | "answers" | "answerText" | "explanation" | "rubric">;
 type Lesson = { day: number; title: string; subtitle: string; duration: number; quizMinutes: number; sourceUrl: string; audioUrl?: string; intro: string; notes: string[]; questions: PublicQuestion[] };
-type Detail = { id: string; answerText?: string[]; items?: string[]; regions?: Question["regions"]; section?: string; hasAttachment?: boolean; prompt?: string; topic: string; kind?: string; part?: string; selected: number | null; selectedMany?: number[]; text?: string; answer?: number; answers?: number[]; correct: boolean | null; skipped: boolean; guessed: boolean; note?: string; timeSeconds?: number; explanation: string; options: string[]; rubric?: string[] };
+type Detail = { id: string; passage?: string; audioText?: string; imageUrl?: string; audioUrl?: string; answerText?: string[]; items?: string[]; regions?: Question["regions"]; section?: string; hasAttachment?: boolean; prompt?: string; topic: string; kind?: string; part?: string; selected: number | null; selectedMany?: number[]; text?: string; answer?: number; answers?: number[]; correct: boolean | null; skipped: boolean; guessed: boolean; note?: string; timeSeconds?: number; explanation: string; options: string[]; rubric?: string[] };
 type Result = { day?: number; answered: number; correct: number; autoTotal?: number; pendingReview?: number; total: number; guessed: number; skipped: number; elapsedSeconds: number; focus: string[]; reflectionDone?: boolean; details: Detail[] };
 type Plan = { day: number; title: string; focus: string[]; reviewNotes?: { topic: string; note: string }[]; reason: string; ready: boolean; steps: { title: string; minutes: number; description: string; sourceUrl?: string }[] };
 type Progress = { currentDay: number | null; lesson: Lesson | null; progress: { answers: Record<string, Answer>; elapsedSeconds: number; quizStarted: boolean; maxReached: number } | null; lastResult: Result | null; nextPlan: Plan | null; completedDays: number[]; roadmap: RoadmapDay[]; startedOn: string | null };
-type Screen = "home" | "cards" | "overview" | "learn" | "quiz" | "reflect" | "result";
+type Screen = "home" | "overview" | "learn" | "quiz" | "reflect" | "result";
 const time = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60).toString().padStart(2, "0")}:${(Math.max(0, seconds) % 60).toString().padStart(2, "0")}`;
 const partOf = (question: PublicQuestion) => question.part ?? (question.kind === "reading" ? "อ่าน" : "ข้อกา");
 const kindLabel: Record<string, string> = { single: "เลือกคำตอบ", multiple: "เลือกหลายข้อ", reading: "อ่าน", listening: "ฟัง", written: "เขียน", fill: "เติมคำ", order: "จัดลำดับ", match: "จับคู่", hotspot: "คลิกภาพ", checklist: "รายการฝึก", paper: "เขียนบนกระดาษ" };
@@ -50,6 +50,11 @@ function SectionScores({ details }: { details: Detail[] }) {
   })}</div>;
 }
 
+function TopicSummary({ details }: { details: Detail[] }) {
+  const rows = topicResults(details);
+  return <section className="topic-summary" aria-labelledby="topic-summary-title"><div className="topic-summary-head"><h2 id="topic-summary-title">ผลแยกตามหัวข้อ</h2><p>ดูว่าควรทวนเรื่องใดก่อน แผนครั้งถัดไปใช้ข้อที่ผิด ข้าม หรือไม่มั่นใจเป็นหลัก</p></div><div className="topic-summary-list">{rows.map((row) => <div className="topic-summary-row" key={row.topic}><strong>{row.topic}</strong><span>{row.graded ? `ถูก ${row.correct}/${row.graded} ข้อ` : "รอตรวจคำตอบ"}{row.uncertain ? ` · ไม่มั่นใจ ${row.uncertain}` : ""}{row.skipped ? ` · ข้าม ${row.skipped}` : ""}{row.pending ? ` · รอตรวจ ${row.pending}` : ""}</span><small>ใช้เวลา {time(row.seconds)}</small></div>)}</div></section>;
+}
+
 export default function Home() {
   const [checking, setChecking] = useState(true);
   const [authed, setAuthed] = useState(false);
@@ -70,7 +75,6 @@ export default function Home() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [saving, setSaving] = useState(false);
   const [audioUnavailable, setAudioUnavailable] = useState(false);
-  const [cardNotice, setCardNotice] = useState("");
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const courseLoadRef = useRef(0);
   const learner = learners.find((item) => item.id === learnerId);
@@ -119,7 +123,7 @@ export default function Home() {
   }
   async function openCourse(nextLearner: string, nextCourse: string) {
     const requestId = ++courseLoadRef.current;
-    setRunning(false); setError(""); setCardNotice(""); setLearnerId(nextLearner); setCourseId(nextCourse); setProgress(null); setScreen("overview");
+    setRunning(false); setError(""); setLearnerId(nextLearner); setCourseId(nextCourse); setProgress(null); setScreen("overview");
     let response: Response;
     let data: Progress & { error?: string };
     try {
@@ -148,8 +152,6 @@ export default function Home() {
     setLearnerId(nextLearner); setCourseId(null); setProgress(null); setScreen("home");
   }
   function showHome() { courseLoadRef.current += 1; pause(); setScreen("home"); setCourseId(null); }
-  function showCards() { courseLoadRef.current += 1; pause(); setScreen("cards"); setCourseId(null); }
-  function showModuleCards() { pause(); setScreen("cards"); }
   function pause() {
     setRunning(false);
     if (quizStarted) save(answers, elapsed).catch((reason: Error) => setError(reason.message));
@@ -201,43 +203,42 @@ export default function Home() {
   }
   async function exit() { courseLoadRef.current += 1; pause(); await fetch("/api/access", { method: "DELETE" }); setAuthed(false); setLearnerId(null); setCourseId(null); setProgress(null); setScreen("home"); }
 
-  async function addWeakCards() {
-    if (!learnerId || !courseId || !result?.day) return;
-    const deckId = deckForCourse(courseId);
-    if (!deckId) return;
-    setSaving(true); setError(""); setCardNotice("");
-    try {
-      const response = await fetch("/api/flashcards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "fromResult", learnerId, deckId, courseId, day: result.day }) });
-      const data = await response.json() as { count?: number; error?: string };
-      if (!response.ok) throw new Error(data.error ?? "สร้างการ์ดไม่สำเร็จ");
-      setCardNotice(data.count ? `บันทึกข้อที่ผิดหรือเดาเป็นการ์ดแล้ว ${data.count} ใบ` : "ยังไม่มีข้อที่แปลงเป็นการ์ดข้อความได้ หรือเคยบันทึกไว้แล้ว");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "สร้างการ์ดไม่สำเร็จ"); }
-    finally { setSaving(false); }
+  function downloadAnki() {
+    if (!result?.day || !courseId) return;
+    const rows = ankiRows(result.details);
+    if (!rows.length) { setError("รอบนี้ยังไม่มีข้อข้อความที่ผิดหรือไม่มั่นใจสำหรับส่งออก"); return; }
+    const blob = new Blob([ankiTsv(result.details)], { type: "text/tab-separated-values;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${courseId}-day-${result.day}-anki.tsv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   if (checking) return <div className="center-screen">กำลังเปิดพื้นที่เรียน...</div>;
-  if (!authed) return <main className="access-page"><section className="access-art"><div className="brand-mark">L</div><div><span className="eyebrow light">LEARNING MODULE</span><h1>เรียนเป็นขั้น<br />ทวนให้แม่น</h1><p>Roadmap บทเรียน แบบทดสอบ และการ์ดทบทวน<br />อยู่ในพื้นที่เดียวกัน</p></div><div className="art-ring ring-one" /><div className="art-ring ring-two" /></section><section className="access-form-wrap"><form className="access-form" onSubmit={enter}><span className="icon-box"><LockKeyhole size={22} /></span><span className="eyebrow">WELCOME BACK</span><h2>เข้าพื้นที่เรียน</h2><p>ใส่รหัสกลางที่ใช้กับลิงก์นี้ แล้วเลือกผู้เรียน</p><label htmlFor="code">รหัสเข้าใช้</label><input id="code" type="password" autoComplete="current-password" value={code} onChange={(event) => setCode(event.target.value)} placeholder="กรอกรหัส" required /><button className="primary-button" type="submit">เข้าเรียน</button>{error && <p className="error" role="alert">{error}</p>}</form></section></main>;
+  if (!authed) return <main className="access-page"><section className="access-art"><div className="brand-mark">L</div><div><span className="eyebrow light">LEARNING MODULE</span><h1>เรียนเป็นขั้น<br />ทวนให้แม่น</h1><p>เปิดแบบทดสอบ ดูผล และวางแผนบทถัดไป<br />ได้ในที่เดียว</p></div><div className="art-ring ring-one" /><div className="art-ring ring-two" /></section><section className="access-form-wrap"><form className="access-form" onSubmit={enter}><span className="icon-box"><LockKeyhole size={22} /></span><span className="eyebrow">WELCOME BACK</span><h2>เข้าพื้นที่เรียน</h2><p>ใส่รหัสกลางที่ใช้กับลิงก์นี้ แล้วเลือกผู้เรียน</p><label htmlFor="code">รหัสเข้าใช้</label><input id="code" type="password" autoComplete="current-password" value={code} onChange={(event) => setCode(event.target.value)} placeholder="กรอกรหัส" required /><button className="primary-button" type="submit">เข้าเรียน</button>{error && <p className="error" role="alert">{error}</p>}</form></section></main>;
 
-  if (!learner) return <main className="learner-page"><header className="learner-topbar"><span className="learner-brand"><span className="brand-mark small">L</span><strong>Learning Module</strong></span><button className="text-button" onClick={exit}>ออกจากระบบ</button></header><section className="learner-selection"><span className="eyebrow">STEP 01 · WHO IS LEARNING?</span><h1>ใครจะเรียนวันนี้?</h1><p>เลือกผู้เรียนก่อน ระบบจะแยกแผน ผลแบบทดสอบ และการ์ดทบทวนให้แต่ละคน</p><div className="learner-grid">{learners.map((person) => <button key={person.id} className="learner-card" onClick={() => selectLearner(person.id)}><span className="avatar large">{person.initials}</span><span><strong>{person.name}</strong><small>{person.description}</small></span><span className="chevron" aria-hidden="true">›</span></button>)}</div></section></main>;
+  if (!learner) return <main className="learner-page"><header className="learner-topbar"><span className="learner-brand"><span className="brand-mark small">L</span><strong>Learning Module</strong></span><button className="text-button" onClick={exit}>ออกจากระบบ</button></header><section className="learner-selection"><span className="eyebrow">STEP 01 · WHO IS LEARNING?</span><h1>ใครจะเรียนวันนี้?</h1><p>เลือกผู้เรียนก่อน ระบบจะแยกแบบทดสอบ ผล และแผนเรียนให้แต่ละคน</p><div className="learner-grid">{learners.map((person) => <button key={person.id} className="learner-card" onClick={() => selectLearner(person.id)}><span className="avatar large">{person.initials}</span><span><strong>{person.name}</strong><small>{person.description}</small></span><span className="chevron" aria-hidden="true">›</span></button>)}</div></section></main>;
 
   return <main className="app-shell">
     <aside className="sidebar">
       <div className="side-brand"><span className="brand-mark small">L</span><strong>Learning Module</strong></div>
       <p className="side-caption">{learner.name} · โมดูลการเรียน</p>
       <nav aria-label="เมนูหลัก">
-        <button className={`side-link ${screen !== "cards" ? "active" : ""}`} onClick={showHome}><BookOpen size={18} /> โมดูล</button>
-        <button className={`side-link ${screen === "cards" ? "active" : ""}`} disabled={!learnerId} onClick={showCards}><Layers3 size={18} /> การ์ดทบทวน</button>
+        <button className="side-link active" onClick={showHome}><BookOpen size={18} /> โมดูล</button>
       </nav>
       <div className="side-section">ผู้เรียน</div>
       {learners.map((person) => <button key={person.id} className={`side-link ${learnerId === person.id ? "learner-active" : ""}`} onClick={() => { pause(); selectLearner(person.id); }}><span className="avatar tiny">{person.initials}</span>{person.name}</button>)}
       <div className="side-bottom"><button className="plain-button" onClick={exit}>ออกจากพื้นที่เรียน</button></div>
     </aside>
-    <div className="main-area"><header className="topbar"><div className="mobile-brand"><span className="brand-mark small">L</span><strong>Learning Module</strong></div><span>Roadmap · บทเรียน · แบบทดสอบ · การ์ด</span><div className="topbar-actions"><span className="topbar-learner"><span className="avatar tiny">{learner.initials}</span>{learner.name}</span><button className="topbar-exit" onClick={exit} aria-label="ออกจากพื้นที่เรียน"><LogOut size={18} /></button></div></header><div className="content-area">{error && <p className="inline-error" role="alert">{error}</p>}
+    <div className="main-area"><header className="topbar"><div className="mobile-brand"><span className="brand-mark small">L</span><strong>Learning Module</strong></div><span>แบบทดสอบ · ผลวิเคราะห์ · แผนเรียน</span><div className="topbar-actions"><span className="topbar-learner"><span className="avatar tiny">{learner.initials}</span>{learner.name}</span><button className="topbar-exit" onClick={exit} aria-label="ออกจากพื้นที่เรียน"><LogOut size={18} /></button></div></header><div className="content-area">{error && <p className="inline-error" role="alert">{error}</p>}
 
       {screen === "home" && <ModuleDashboard learnerId={learner.id} learnerName={learner.name} onOpenCourse={(id) => openCourse(learner.id, id)} />}
-      {screen === "cards" && <Flashcards key={`${learner.id}:${courseId ?? "all"}`} learnerId={learner.id} learnerName={learner.name} initialDeckId={courseId ? deckForCourse(courseId) : null} onBack={courseId ? () => setScreen("overview") : showHome} />}
 
-      {screen === "overview" && course && <ModuleOverview courseId={course.id} title={course.title} description={course.description} learnerName={learner.name} progress={progress} planReason={plan?.reason} quizStarted={quizStarted} onBack={showHome} onOpenLesson={() => setScreen("learn")} onResumeQuiz={() => setScreen("quiz")} onOpenCards={showModuleCards} onOpenResult={() => { if (progress?.lastResult) { setResult(progress.lastResult); setScreen(progress.lastResult.reflectionDone === false ? "reflect" : "result"); } }} />}
+      {screen === "overview" && course && <ModuleOverview courseId={course.id} title={course.title} description={course.description} learnerName={learner.name} progress={progress} planReason={plan?.reason} quizStarted={quizStarted} onBack={showHome} onOpenLesson={() => setScreen("learn")} onResumeQuiz={() => setScreen("quiz")} onOpenResult={() => { if (progress?.lastResult) { setResult(progress.lastResult); setScreen(progress.lastResult.reflectionDone === false ? "reflect" : "result"); } }} />}
       {screen === "learn" && lesson && courseId === "dp900" && lesson.day === 1 && <Dp900DayOne lesson={lesson} answered={answered} onBack={() => setScreen("overview")} onQuiz={() => setScreen("quiz")} />}
       {screen === "learn" && lesson && !(courseId === "dp900" && lesson.day === 1) && <><button className="back-button" onClick={() => setScreen("overview")}><ChevronLeft size={17} /> ภาพรวมวันนี้</button><div className="lesson-header"><span className="eyebrow">{course?.title} · DAY {lesson.day}</span><h1>{lesson.title}</h1><p>{lesson.subtitle}</p></div><div className="lesson-tabs"><button className="selected">1. เนื้อหา</button><button onClick={() => setScreen("quiz")}>2. แบบทดสอบ <span>{answered}/{lesson.questions.length}</span></button></div><div className="study-panel"><div className="study-note"><BookOpen size={20} /><p>{lesson.intro}</p></div><div className="lesson-notes">{plan?.reviewNotes && plan.reviewNotes.length > 0 && <div className="review-notes"><span className="eyebrow">ทวนจากผลครั้งก่อน</span>{plan.reviewNotes.map((item, index) => <p key={index}><strong>{item.topic}:</strong> {item.note}</p>)}</div>}{lesson.notes.map((note, index) => <div className="lesson-note" key={index}><span>{String(index + 1).padStart(2, "0")}</span><p>{note}</p></div>)}</div><div className="study-actions"><a className="secondary-button" href={lesson.sourceUrl} target="_blank" rel="noreferrer"><FileText size={17} /> เปิดแหล่งอ้างอิง</a>{lesson.audioUrl && <a className="secondary-button" href={lesson.audioUrl} target="_blank" rel="noreferrer"><Headphones size={17} /> เปิดไฟล์เสียง</a>}<button className="primary-button" onClick={() => setScreen("quiz")}>ไปทำแบบทดสอบ</button></div></div></>}
 
@@ -257,16 +258,15 @@ export default function Home() {
         <button className="primary-button" disabled={saving} onClick={finishReflection}>{saving ? "กำลังบันทึก..." : "บันทึกโน้ตและดูผล"}</button>
       </div>}
 
-      {screen === "result" && result && <><div className="result-hero"><span className="result-icon"><Check size={27} /></span><span className="eyebrow">SESSION COMPLETE</span><h1>บันทึกผลแล้ว</h1><p>ตรวจอัตโนมัติถูก {result.correct} จาก {result.autoTotal ?? result.total} ข้อ · ใช้เวลา {time(result.elapsedSeconds)}</p><div className="result-stats"><span><strong>{result.correct}</strong> ถูก</span><span><strong>{result.details.filter((item) => item.correct === false && !item.skipped).length}</strong> ผิด</span><span><strong>{result.pendingReview ?? 0}</strong> ข้อเขียนรอตรวจ</span><span><strong>{result.guessed}</strong> ไม่มั่นใจ</span><span><strong>{result.skipped}</strong> ข้าม</span></div><SectionScores details={result.details} /></div>{result.details.some((detail) => detail.correct === false || detail.guessed) && <div className="result-card-action"><div><strong>ทวนข้อที่ผิดหรือเดาต่อ</strong><p>บันทึกเป็นการ์ดเพื่อกลับมาจำซ้ำในวันถัดไป</p>{cardNotice && <small role="status">{cardNotice}</small>}</div><button className="secondary-button" disabled={saving} onClick={addWeakCards}><Layers3 size={17} /> {saving ? "กำลังบันทึก..." : "เพิ่มเป็นการ์ด"}</button></div>}{plan && <PlanCard plan={plan} />}<div className="review-list"><h2>ทบทวนทีละข้อ</h2>{result.details.map((detail, index) => <div className={`review-item ${detail.correct === true ? "right" : "wrong"}`} key={detail.id}><div className="review-head"><span>{detail.correct === true ? <Check size={16} /> : <RotateCcw size={16} />}</span><strong>ข้อ {index + 1} · {detail.topic}</strong><em>{detail.skipped ? "ข้าม" : detail.correct === null ? "ตรวจคำตอบเอง" : detail.correct ? "ถูก" : "ผิด"}{detail.guessed ? " · ไม่มั่นใจ" : ""}</em></div><p>ใช้เวลา {time(detail.timeSeconds ?? 0)}{detail.note ? ` · โน้ต: ${detail.note}` : ""}</p>{["written", "paper", "checklist"].includes(detail.kind ?? "") ? <><p>คำตอบของคุณ: {answerSummary(detail)}</p>{detail.rubric && <div className="rubric"><strong>เกณฑ์ตรวจทาน</strong><ul>{detail.rubric.map((item) => <li key={item}>{item}</li>)}</ul></div>}</> : <p>คำตอบที่ถูก: {correctSummary(detail)}</p>}<small>{detail.explanation}</small>{detail.kind === "paper" && learnerId && courseId && result.day && <PaperAttachment learnerId={learnerId} courseId={courseId} day={result.day} questionId={detail.id} initialAttached={Boolean(detail.hasAttachment)} />}</div>)}</div><button className="primary-button result-button" onClick={() => courseId && learnerId && openCourse(learnerId, courseId)}>กลับไปหน้าเรียน</button></>}
+      {screen === "result" && result && <><div className="result-hero"><span className="result-icon"><Check size={27} /></span><span className="eyebrow">SESSION COMPLETE</span><h1>บันทึกผลแล้ว</h1><p>ตรวจอัตโนมัติถูก {result.correct} จาก {result.autoTotal ?? result.total} ข้อ · ใช้เวลา {time(result.elapsedSeconds)}</p><div className="result-stats"><span><strong>{result.correct}</strong> ถูก</span><span><strong>{result.details.filter((item) => item.correct === false && !item.skipped).length}</strong> ผิด</span><span><strong>{result.pendingReview ?? 0}</strong> ข้อเขียนรอตรวจ</span><span><strong>{result.guessed}</strong> ไม่มั่นใจ</span><span><strong>{result.skipped}</strong> ข้าม</span></div><SectionScores details={result.details} /></div><TopicSummary details={result.details} />{ankiRows(result.details).length > 0 && <div className="result-card-action"><div><strong>ส่งข้อที่พลาดไปทวนใน Anki</strong><p>ดาวน์โหลดคำถามและเหตุผล {ankiRows(result.details).length} ใบเป็นไฟล์ TSV แล้วเปิดไฟล์ด้วยแอป Anki</p></div><button className="secondary-button" onClick={downloadAnki}><Download size={17} /> ดาวน์โหลดสำหรับ Anki</button></div>}{plan && <PlanCard plan={plan} />}<div className="review-list"><h2>ทบทวนทีละข้อ</h2>{result.details.map((detail, index) => <div className={`review-item ${detail.correct === true ? "right" : "wrong"}`} key={detail.id}><div className="review-head"><span>{detail.correct === true ? <Check size={16} /> : <RotateCcw size={16} />}</span><strong>ข้อ {index + 1} · {detail.topic}</strong><em>{detail.skipped ? "ข้าม" : detail.correct === null ? "ตรวจคำตอบเอง" : detail.correct ? "ถูก" : "ผิด"}{detail.guessed ? " · ไม่มั่นใจ" : ""}</em></div><p>ใช้เวลา {time(detail.timeSeconds ?? 0)}{detail.note ? ` · โน้ต: ${detail.note}` : ""}</p>{["written", "paper", "checklist"].includes(detail.kind ?? "") ? <><p>คำตอบของคุณ: {answerSummary(detail)}</p>{detail.rubric && <div className="rubric"><strong>เกณฑ์ตรวจทาน</strong><ul>{detail.rubric.map((item) => <li key={item}>{item}</li>)}</ul></div>}</> : <p>คำตอบที่ถูก: {correctSummary(detail)}</p>}<small>{detail.explanation}</small>{detail.kind === "paper" && learnerId && courseId && result.day && <PaperAttachment learnerId={learnerId} courseId={courseId} day={result.day} questionId={detail.id} initialAttached={Boolean(detail.hasAttachment)} />}</div>)}</div><button className="primary-button result-button" onClick={() => courseId && learnerId && openCourse(learnerId, courseId)}>กลับไปหน้าเรียน</button></>}
     </div></div>
-    <nav className="mobile-nav" aria-label="เมนูหลักบนมือถือ">
-      <button className={screen !== "cards" ? "active" : ""} onClick={showHome}><BookOpen size={20} /><span>โมดูล</span></button>
-      <button className={screen === "cards" ? "active" : ""} disabled={!learnerId} onClick={showCards}><Layers3 size={20} /><span>การ์ด</span></button>
+    <nav className="mobile-nav assessment-nav" aria-label="เมนูหลักบนมือถือ">
+      <button className="active" onClick={showHome}><BookOpen size={20} /><span>โมดูล</span></button>
       <button onClick={() => { pause(); selectLearner(null); }}><span className="avatar tiny">{learner?.initials ?? "?"}</span><span>ผู้เรียน</span></button>
     </nav>
   </main>;
 }
 
 function PlanCard({ plan }: { plan: Plan }) {
-  return <div className="next-plan"><div className="next-plan-head"><span className="plan-icon"><Sparkles size={20} /></span><div><span className="eyebrow">AUTO PLAN · DAY {plan.day}</span><h2>พรุ่งนี้: {plan.title}</h2><p>{plan.reason}</p></div></div><div className="step-list">{plan.steps.map((step, index) => <div className="step" key={step.title}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{step.title} <small>{step.minutes} นาที</small></strong><p>{step.description}</p>{step.sourceUrl && <a href={step.sourceUrl} target="_blank" rel="noreferrer">เปิดสื่อ</a>}</div></div>)}</div></div>;
+  return <div className="next-plan"><div className="next-plan-head"><span className="plan-icon"><Sparkles size={20} /></span><div><span className="eyebrow">AUTO PLAN · DAY {plan.day}</span><h2>แผนถัดไป: {plan.title}</h2><p>{plan.reason}</p></div></div><div className="step-list">{plan.steps.map((step, index) => <div className="step" key={step.title}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{step.title} <small>{step.minutes} นาที</small></strong><p>{step.description}</p>{step.sourceUrl && <a href={step.sourceUrl} target="_blank" rel="noreferrer">เปิดสื่อ</a>}</div></div>)}</div></div>;
 }

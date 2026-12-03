@@ -16,7 +16,7 @@ export function ModuleDashboard({ learnerId, learnerName, onOpenCourse }: { lear
   const modules = courses.filter((course) => course.learnerId === learnerId && !("sample" in course && course.sample));
   const samples = courses.filter((course) => course.learnerId === learnerId && "sample" in course && course.sample);
   return <div className="dashboard-page">
-    <header className="dashboard-hero"><span className="eyebrow">LEARNING MODULE</span><h1>เลือกโมดูลที่จะเรียน</h1><p>สวัสดี {learnerName} เลือกวิชาเพื่อดู roadmap วันที่เรียน เนื้อหา แบบทดสอบ และการ์ดทบทวน</p><span className="dashboard-count"><GraduationCap size={17} /> {modules.length} โมดูลพร้อมเรียน</span></header>
+    <header className="dashboard-hero"><span className="eyebrow">LEARNING MODULE</span><h1>เลือกวิชาที่จะทดสอบ</h1><p>สวัสดี {learnerName} เปิดแบบทดสอบ จับเวลา แล้วใช้ผลที่บันทึกไว้วางแผนเรียนและโจทย์ครั้งถัดไป</p><span className="dashboard-count"><GraduationCap size={17} /> {modules.length} โมดูลพร้อมเรียน</span></header>
     <div className="module-section-head dashboard-head"><div><span className="eyebrow">YOUR COURSES</span><h2>โมดูลของคุณ</h2></div><small>เริ่มจากวิชาที่ต้องการได้เลย</small></div>
     <div className="module-grid">{modules.map((course) => {
       const info = moduleInfo[course.id] ?? { days: 1, label: "บทเรียน", icon: BookOpen };

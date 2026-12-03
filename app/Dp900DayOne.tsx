@@ -29,17 +29,11 @@ export function Dp900DayOne({ lesson, answered, onBack, onQuiz }: {
       <div>
         <span className="day-one-date">DP-900 / วันแรก</span>
         <h1>{lesson.title}</h1>
-        <p>เริ่มจากแนวคิดพื้นฐาน 3 เรื่อง แล้วลองตอบโจทย์สั้น ๆ เพื่อให้ระบบวางแผนวันถัดไปจากผลจริง</p>
+        <p>สรุปแนวคิดพื้นฐาน 3 เรื่องสำหรับเตรียมตัวก่อนเข้าข้อสอบ หากอยากวัดพื้นฐานทันที ให้กลับไปเริ่มแบบทดสอบจากหน้าแผน</p>
         <div className="day-one-meta"><span><BookOpen size={17} /> เรียนประมาณ {lesson.duration} นาที</span><span><Timer size={17} /> แบบทดสอบ {lesson.quizMinutes} นาที</span><span>{lesson.questions.length} ข้อ</span></div>
       </div>
       <a className="primary-button day-one-start" href="#day-one-content">เริ่มอ่านบทเรียน <ArrowRight size={18} /></a>
     </header>
-
-    <section className="day-one-sequence" aria-label="ลำดับการเรียนวันนี้">
-      <div><span>1</span><strong>อ่าน 3 แนวคิด</strong><small>ใช้ตัวอย่างสั้น ๆ แยกความหมาย</small></div>
-      <div><span>2</span><strong>ทำแบบทดสอบ</strong><small>จับเวลาเมื่อกดเริ่มข้อสอบ</small></div>
-      <div><span>3</span><strong>ดูผลและแผนต่อ</strong><small>จดข้อไม่มั่นใจหลังส่ง</small></div>
-    </section>
 
     <div className="day-one-layout" id="day-one-content">
       <section className="day-one-reading" aria-labelledby="day-one-reading-title">
