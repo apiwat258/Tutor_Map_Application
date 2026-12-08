@@ -3,24 +3,16 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { attempts, modulePlans } from "@/db/schema";
 import { isAuthorized, siteLearnerId } from "@/lib/auth";
-import { lessonFor, lessons, type Lesson } from "@/lib/content";
+import { lessonFor, lessonsFor, type Lesson } from "@/lib/content";
 import { withReviewQuestions, type PriorResult } from "@/lib/adaptive";
 import { courses } from "@/lib/catalog";
 import { grade, isAnswered, normalizeAnswer, type Answer } from "@/lib/assessment";
 import { bangkokToday, studyDate } from "@/lib/module-roadmap";
-import { requiredHsk4Pretest, type Hsk4PretestGate } from "@/lib/hsk4-pretest";
 
 export const dynamic = "force-dynamic";
 
 function validPair(learnerId: string, courseId: string) {
   return courses.some((course) => course.id === courseId && course.learnerId === learnerId);
-}
-
-function lockedForPretest(pretest: Hsk4PretestGate) {
-  return NextResponse.json({ pretest, error: "ส่งแบบประเมินก่อนเรียนให้ครบเพื่อเปิดบทเรียน" }, {
-    status: 409,
-    headers: { "Cache-Control": "no-store" },
-  });
 }
 
 function parseJson(value: string | null, fallback: unknown) {
@@ -84,14 +76,13 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const learnerId = url.searchParams.get("learner") ?? "";
   const courseId = url.searchParams.get("course") ?? "";
-  if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
+  if (learnerId !== await siteLearnerId(request)) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "ไม่พบวิชา" }, { status: 400 });
-  const pretest = await requiredHsk4Pretest(learnerId, courseId);
-  if (pretest) return lockedForPretest(pretest);
+  const courseLessons = lessonsFor(courseId);
   const rows = await getDb().select().from(attempts).where(and(eq(attempts.learnerId, learnerId), eq(attempts.courseId, courseId)));
   const [modulePlan] = await getDb().select().from(modulePlans).where(eq(modulePlans.id, `${learnerId}:${courseId}`)).limit(1);
   const sorted = rows.sort((a, b) => a.day - b.day);
-  const currentDay = lessons[courseId].find((lesson) => !sorted.some((row) => row.day === lesson.day && row.status === "completed"))?.day ?? null;
+  const currentDay = courseLessons.find((lesson) => !sorted.some((row) => row.day === lesson.day && row.status === "completed"))?.day ?? null;
   const row = sorted.find((item) => item.day === currentDay);
   const lastCompleted = [...sorted].reverse().find((item) => item.status === "completed");
   const previousResult = (day: number) => {
@@ -99,7 +90,7 @@ export async function GET(request: Request) {
     return previous ? parseJson(previous.resultJson, null) as PriorResult | null : null;
   };
   const currentLesson = currentDay ? lessonForAttempt(courseId, currentDay, previousResult(currentDay), row) : null;
-  const roadmap = lessons[courseId].map((lesson) => {
+  const roadmap = courseLessons.map((lesson) => {
     const attempt = sorted.find((item) => item.day === lesson.day);
     const prepared = lessonForAttempt(courseId, lesson.day, previousResult(lesson.day), attempt);
     return { day: lesson.day, title: lesson.title, subtitle: lesson.subtitle, duration: lesson.duration, quizMinutes: prepared?.quizMinutes ?? lesson.quizMinutes, questionCount: prepared?.questions.length ?? lesson.questions.length, reviewQuestionCount: Math.max(0, (prepared?.questions.length ?? lesson.questions.length) - lesson.questions.length), scheduledOn: modulePlan ? studyDate(modulePlan.startedOn, lesson.day) : null, completedAt: attempt?.status === "completed" ? attempt.completedAt ?? attempt.updatedAt : null, status: attempt?.status === "completed" ? "completed" : lesson.day === currentDay ? "current" : "upcoming" };
@@ -113,13 +104,12 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const learnerId = typeof body?.learnerId === "string" ? body.learnerId : "";
   const courseId = typeof body?.courseId === "string" ? body.courseId : "";
-  if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
+  if (learnerId !== await siteLearnerId(request)) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   const day = Number(body?.day);
   const action = typeof body?.action === "string" ? body.action : "";
   if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "ไม่พบวิชา" }, { status: 400 });
-  const pretest = await requiredHsk4Pretest(learnerId, courseId);
-  if (pretest) return lockedForPretest(pretest);
   if (action === "startModule") {
+    if (!lessonsFor(courseId).length) return NextResponse.json({ saved: false });
     await getDb().insert(modulePlans).values({ id: `${learnerId}:${courseId}`, learnerId, courseId, startedOn: bangkokToday() }).onConflictDoNothing();
     return NextResponse.json({ saved: true });
   }

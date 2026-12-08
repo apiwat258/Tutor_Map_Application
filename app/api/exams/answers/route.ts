@@ -9,10 +9,10 @@ export const dynamic = "force-dynamic";
 const safeId = (value: string) => /^[a-zA-Z0-9_-]{1,80}$/.test(value);
 const key = (attemptId: string, questionId: string) => `custom-answers/${attemptId}/${questionId}`;
 
-async function completedPaper(attemptId: string, questionId: string) {
+async function completedPaper(request: Request, attemptId: string, questionId: string) {
   if (!safeId(attemptId) || !safeId(questionId)) return null;
   const [row] = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.id, attemptId)).limit(1);
-  if (!row || row.learnerId !== siteLearnerId() || row.status !== "completed") return null;
+  if (!row || row.learnerId !== await siteLearnerId(request) || row.status !== "completed") return null;
   const exam = JSON.parse(row.examJson) as CustomExam;
   return exam.questions.some((question) => question.id === questionId && question.kind === "paper") ? row : null;
 }
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const attemptId = url.searchParams.get("attempt") ?? "";
   const questionId = url.searchParams.get("question") ?? "";
-  if (!(await completedPaper(attemptId, questionId))) return new Response("Not found", { status: 404 });
+  if (!(await completedPaper(request, attemptId, questionId))) return new Response("Not found", { status: 404 });
   if (!env.BUCKET) return new Response("Storage unavailable", { status: 503 });
   const object = await env.BUCKET.get(key(attemptId, questionId));
   if (!object) return new Response("Not found", { status: 404 });
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const attemptId = String(form?.get("attemptId") ?? "");
   const questionId = String(form?.get("questionId") ?? "");
   const file = form?.get("file");
-  const row = await completedPaper(attemptId, questionId);
+  const row = await completedPaper(request, attemptId, questionId);
   if (!row) return Response.json({ error: "ส่งข้อสอบก่อนแนบภาพ" }, { status: 409 });
   if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size < 1 || file.size > 5_000_000) return Response.json({ error: "ใช้ JPG, PNG หรือ WebP ไม่เกิน 5 MB" }, { status: 400 });
   if (!env.BUCKET) return Response.json({ error: "ที่เก็บภาพยังไม่พร้อม" }, { status: 503 });

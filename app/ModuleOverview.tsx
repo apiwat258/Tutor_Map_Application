@@ -44,7 +44,7 @@ export function ModuleOverview({ courseId, learnerId, title, description, learne
         <span><Check size={17} /> เรียนแล้ว {completed} วัน</span>
         <span><Clock3 size={17} /> {roadmap.reduce((total, day) => total + day.duration, 0)} นาทีโดยประมาณ</span>
       </div>
-      <div className="module-progress" role="progressbar" aria-valuenow={completed} aria-valuemin={0} aria-valuemax={roadmap.length} aria-label="ความคืบหน้าโมดูล"><span style={{ width: `${percent}%` }} /></div>
+      {roadmap.length > 0 && <div className="module-progress" role="progressbar" aria-valuenow={completed} aria-valuemin={0} aria-valuemax={roadmap.length} aria-label="ความคืบหน้าโมดูล"><span style={{ width: `${percent}%` }} /></div>}
       <Link className="secondary-button module-exams-link" href="/exams"><FileText size={17} /> ดูชุดข้อสอบของวิชานี้</Link>
     </header>
 
@@ -63,7 +63,7 @@ export function ModuleOverview({ courseId, learnerId, title, description, learne
       <ol className="module-next-steps"><li>ทำแบบทดสอบ {current.questionCount} ข้อ · {current.quizMinutes} นาที</li><li>ดูข้อผิด เวลา และข้อที่ไม่มั่นใจ</li><li>รับหัวข้อทวนและโจทย์วันถัดไปจากผล</li></ol>
     </section>}
 
-    {!progress ? <div className="loading-card">กำลังโหลดแผนการเรียน...</div> : <div className="module-layout">
+    {!progress ? <div className="loading-card">กำลังโหลดแผนการเรียน...</div> : roadmap.length === 0 ? <p className="loading-card">ยังไม่มีบทเรียนรายวัน</p> : <div className="module-layout">
       <section className="module-roadmap" aria-labelledby="roadmap-title">
         <div className="module-section-head"><div><span className="eyebrow">YOUR ROADMAP</span><h2 id="roadmap-title">แผนการเรียนรายวัน</h2></div><small>วันที่แนะนำเริ่มนับจากวันที่เปิดโมดูล</small></div>
         <div className="roadmap-list">{roadmap.map((day) => <article className={`roadmap-day ${day.status}`} key={day.day}>

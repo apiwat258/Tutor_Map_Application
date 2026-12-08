@@ -9,10 +9,10 @@ export const dynamic = "force-dynamic";
 const safeId = (value: string) => /^[a-zA-Z0-9_-]{1,80}$/.test(value);
 const key = (examId: string, questionId: string, type: string) => `custom-exams/${examId}/${questionId}/${type}`;
 
-async function validExam(id: string, writable = false) {
+async function validExam(request: Request, id: string, writable = false) {
   if (!safeId(id)) return false;
   const [row] = await getDb().select({ id: customExams.id, learnerId: customExams.learnerId, status: customExams.status }).from(customExams).where(eq(customExams.id, id)).limit(1);
-  return Boolean(row && row.learnerId === siteLearnerId() && (!writable || row.status !== "archived"));
+  return Boolean(row && row.learnerId === await siteLearnerId(request) && (!writable || row.status !== "archived"));
 }
 
 export async function GET(request: Request) {
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const examId = url.searchParams.get("exam") ?? "";
   const questionId = url.searchParams.get("question") ?? "";
   const type = url.searchParams.get("type") ?? "";
-  if (!safeId(questionId) || !["image", "audio"].includes(type) || !(await validExam(examId))) return new Response("Not found", { status: 404 });
+  if (!safeId(questionId) || !["image", "audio"].includes(type) || !(await validExam(request, examId))) return new Response("Not found", { status: 404 });
   if (!env.BUCKET) return new Response("Storage unavailable", { status: 503 });
   const object = await env.BUCKET.get(key(examId, questionId, type));
   if (!object) return new Response("Not found", { status: 404 });
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const questionId = String(form?.get("questionId") ?? "");
   const type = String(form?.get("type") ?? "");
   const file = form?.get("file");
-  if (!safeId(questionId) || !["image", "audio"].includes(type) || !(await validExam(examId, true))) return Response.json({ error: "ไม่พบแบบทดสอบหรือข้อสอบ" }, { status: 400 });
+  if (!safeId(questionId) || !["image", "audio"].includes(type) || !(await validExam(request, examId, true))) return Response.json({ error: "ไม่พบแบบทดสอบหรือข้อสอบ" }, { status: 400 });
   const allowed = type === "image" ? ["image/jpeg", "image/png", "image/webp"] : ["audio/mpeg", "audio/mp4", "audio/wav", "audio/webm", "audio/ogg"];
   const limit = type === "image" ? 5_000_000 : 15_000_000;
   if (!(file instanceof File) || !allowed.includes(file.type) || file.size < 1 || file.size > limit) return Response.json({ error: type === "image" ? "ใช้ JPG, PNG หรือ WebP ไม่เกิน 5 MB" : "ใช้ MP3, M4A, WAV, WebM หรือ OGG ไม่เกิน 15 MB" }, { status: 400 });

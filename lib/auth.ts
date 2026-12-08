@@ -3,9 +3,7 @@ import { env } from "cloudflare:workers";
 const COOKIE = "study_access";
 const encoder = new TextEncoder();
 
-export function siteLearnerId(): "mark" | "sister" | null {
-  return env.SITE_LEARNER_ID === "mark" || env.SITE_LEARNER_ID === "sister" ? env.SITE_LEARNER_ID : null;
-}
+type LearnerId = "mark" | "sister";
 
 function toBase64Url(bytes: Uint8Array) {
   let binary = "";
@@ -24,33 +22,38 @@ async function key() {
   return crypto.subtle.importKey("raw", encoder.encode(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-export async function issueCookie() {
+export async function issueCookie(learnerId: LearnerId) {
   const expires = Date.now() + 30 * 24 * 60 * 60 * 1000;
-  const payload = toBase64Url(encoder.encode(`v1:${expires}`));
+  const payload = toBase64Url(encoder.encode(`v2:${expires}:${learnerId}`));
   const signature = toBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", await key(), encoder.encode(payload))));
   return `${COOKIE}=${payload}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`;
 }
 
-export async function isAuthorized(request: Request) {
-  if (!siteLearnerId()) return false;
+export async function siteLearnerId(request: Request): Promise<LearnerId | null> {
   const cookie = request.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE}=`));
-  if (!cookie) return false;
+  if (!cookie) return null;
   const [payload, signature] = cookie.slice(COOKIE.length + 1).split(".");
-  if (!payload || !signature) return false;
+  if (!payload || !signature) return null;
   try {
-    const text = new TextDecoder().decode(fromBase64Url(payload));
-    const [version, expiry] = text.split(":");
-    if (version !== "v1" || Number(expiry) <= Date.now()) return false;
-    return crypto.subtle.verify("HMAC", await key(), fromBase64Url(signature), encoder.encode(payload));
-  } catch {
-    return false;
-  }
+    const [version, expiry, learnerId] = new TextDecoder().decode(fromBase64Url(payload)).split(":");
+    if (Number(expiry) <= Date.now() || !await crypto.subtle.verify("HMAC", await key(), fromBase64Url(signature), encoder.encode(payload))) return null;
+    if (version === "v1" && env.SITE_LEARNER_ID === "mark") return "mark";
+    if (version === "v2" && (learnerId === "mark" || learnerId === "sister")) return learnerId;
+    return null;
+  } catch { return null; }
+}
+
+export async function isAuthorized(request: Request) {
+  return Boolean(await siteLearnerId(request));
 }
 
 export function clearCookie() {
   return `${COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
 }
 
-export function correctCode(value: string) {
-  return Boolean(env.ACCESS_CODE) && value === env.ACCESS_CODE;
+export function learnerForCode(value: string): LearnerId | null {
+  if (!env.ACCESS_CODE || !env.SISTER_ACCESS_CODE || env.ACCESS_CODE === env.SISTER_ACCESS_CODE) return null;
+  if (value === env.ACCESS_CODE) return "mark";
+  if (value === env.SISTER_ACCESS_CODE) return "sister";
+  return null;
 }
