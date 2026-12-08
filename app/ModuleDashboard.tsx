@@ -15,7 +15,9 @@ const moduleInfo: Record<string, { days: number; label: string; icon: typeof Boo
 
 export function ModuleDashboard({ learnerId, learnerName, onOpenCourse }: { learnerId: string; learnerName: string; onOpenCourse: (courseId: string) => void }) {
   const modules = courses.filter((course) => course.learnerId === learnerId && !("sample" in course && course.sample));
-  const samples = courses.filter((course) => course.learnerId === learnerId && "sample" in course && course.sample);
+  const samples = learnerId === "sister"
+    ? []
+    : courses.filter((course) => course.learnerId === learnerId && "sample" in course && course.sample);
   return <div className="dashboard-page">
     <header className="dashboard-hero"><span className="eyebrow">LEARNING MODULE</span><h1>เลือกวิชาที่จะทดสอบ</h1><p>สวัสดี {learnerName} {learnerId === "sister" ? "เริ่มจากแบบประเมินก่อนเรียน HSK 4 แล้วใช้ผลเลือกหัวข้อที่จะทวน" : "เปิดแบบทดสอบ จับเวลา แล้วใช้ผลที่บันทึกไว้วางแผนเรียนและโจทย์ครั้งถัดไป"}</p><span className="dashboard-count"><GraduationCap size={17} /> {modules.length} โมดูลพร้อมเรียน</span><div className="dashboard-hero-links"><Link className="dashboard-builder-link" href="/exams">ดูและทำแบบทดสอบของฉัน</Link><Link className="dashboard-guide-link" href="/guide">อ่านคู่มือการใช้งาน</Link></div></header>
     <div className="module-section-head dashboard-head"><div><span className="eyebrow">YOUR COURSES</span><h2>โมดูลของคุณ</h2></div><small>เริ่มจากวิชาที่ต้องการได้เลย</small></div>
