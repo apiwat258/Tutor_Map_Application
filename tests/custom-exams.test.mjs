@@ -36,7 +36,19 @@ test("publish rejects incomplete advanced questions while keeping drafts editabl
   assert.equal(exam.questions.length, 2);
   assert.ok(publishErrors(exam).some((error) => error.includes("ภาพ")));
   assert.ok(publishErrors(exam).some((error) => error.includes("หน้าจอ")));
-  assert.throws(() => sanitizeExam({ title: "Bad", minutes: 0, questions: [] }, "exam", "mark", "dp900"));
+  assert.throws(() => sanitizeExam({ title: "Bad", minutes: -1, questions: [] }, "exam", "mark", "dp900"));
+});
+
+test("untimed exams can publish with no question time limits", () => {
+  const input = {
+    title: "HSK 4", minutes: 0, enforceQuestionTime: true,
+    questions: [{ id: "q1", topic: "อ่าน", prompt: "选答案", options: ["A", "B"], answer: 0 }],
+  };
+  const exam = sanitizeExam(input, "exam", "sister", "hsk4");
+  assert.equal(publicExam(exam).minutes, 0);
+  assert.equal(publicExam(exam).enforceQuestionTime, false);
+  assert.deepEqual(publishErrors(exam), []);
+  assert.ok(publishErrors(sanitizeExam({ ...input, minutes: 15 }, "exam", "sister", "hsk4")).some((error) => error.includes("กำหนดเวลารายข้อ")));
 });
 
 test("JSON import preserves advanced formats and assigns fresh IDs", () => {

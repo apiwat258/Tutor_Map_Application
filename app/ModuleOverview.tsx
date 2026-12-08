@@ -50,7 +50,7 @@ export function ModuleOverview({ courseId, learnerId, title, description, learne
 
     {publishedExams.length > 0 && <section className="module-published-exams" aria-labelledby="published-exams-title">
       <div><span className="eyebrow">พร้อมทำ</span><h2 id="published-exams-title">ชุดข้อสอบของวิชานี้</h2></div>
-      {publishedExams.map((exam) => <div className="module-published-exam" key={exam.id}><div><strong>{exam.title}</strong><span>{exam.questionCount} ข้อ · {exam.minutes} นาที</span></div><Link className="primary-button" href="/exams">ไปทำข้อสอบ</Link></div>)}
+      {publishedExams.map((exam) => <div className="module-published-exam" key={exam.id}><div><strong>{exam.title}</strong><span>{exam.questionCount} ข้อ · {exam.minutes > 0 ? `${exam.minutes} นาที` : "ไม่จับเวลา"}</span></div><Link className="primary-button" href="/exams">ไปทำข้อสอบ</Link></div>)}
     </section>}
 
     {courseId === "dp900" && current && <section className="module-next" aria-labelledby="module-next-title">

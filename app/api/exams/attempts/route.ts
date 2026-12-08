@@ -11,9 +11,17 @@ export const dynamic = "force-dynamic";
 const parse = <T,>(value: string | null, fallback: T): T => { try { return value ? JSON.parse(value) as T : fallback; } catch { return fallback; } };
 const noStore = { "Cache-Control": "no-store" };
 
-function attemptPayload(row: typeof customExamAttempts.$inferSelect) {
-  const exam = parse<CustomExam>(row.examJson, null as unknown as CustomExam);
-  return { id: row.id, examId: row.examId, learnerId: row.learnerId, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : parse(row.answersJson, {}), elapsedSeconds: row.elapsedSeconds, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
+type AttemptRow = typeof customExamAttempts.$inferSelect;
+
+async function resumeExam(row: AttemptRow, exam: CustomExam) {
+  if (row.status === "completed" || exam.minutes === 0) return exam;
+  const [current] = await getDb().select({ minutes: customExams.minutes }).from(customExams)
+    .where(and(eq(customExams.id, row.examId), eq(customExams.learnerId, row.learnerId))).limit(1);
+  return current?.minutes === 0 ? { ...exam, minutes: 0, enforceQuestionTime: false } : exam;
+}
+
+function attemptPayload(row: AttemptRow, exam: CustomExam) {
+  return { id: row.id, examId: row.examId, learnerId: row.learnerId, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : parse(row.answersJson, {}), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
 }
 
 export async function GET(request: Request) {
@@ -23,7 +31,9 @@ export async function GET(request: Request) {
   if (id) {
     const [row] = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
     if (!row || row.learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผลสอบ" }, { status: 404 });
-    return NextResponse.json({ attempt: attemptPayload(row) }, { headers: noStore });
+    const snapshot = parse<CustomExam | null>(row.examJson, null);
+    if (!snapshot) return NextResponse.json({ error: "ข้อมูลรอบสอบไม่ครบ" }, { status: 500 });
+    return NextResponse.json({ attempt: attemptPayload(row, await resumeExam(row, snapshot)) }, { headers: noStore });
   }
   const examId = url.searchParams.get("exam") ?? "";
   const [exam] = await getDb().select({ id: customExams.id, learnerId: customExams.learnerId }).from(customExams).where(eq(customExams.id, examId)).limit(1);
@@ -52,12 +62,20 @@ export async function POST(request: Request) {
   const id = typeof body?.id === "string" ? body.id : "";
   const [row] = await db.select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
   if (!row || row.learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบรอบสอบ" }, { status: 404 });
-  const exam = parse<CustomExam>(row.examJson, null as unknown as CustomExam);
-  if (!exam) return NextResponse.json({ error: "ข้อมูลรอบสอบไม่ครบ" }, { status: 500 });
+  const snapshot = parse<CustomExam | null>(row.examJson, null);
+  if (!snapshot) return NextResponse.json({ error: "ข้อมูลรอบสอบไม่ครบ" }, { status: 500 });
   if (action === "save" || action === "complete") {
     if (row.status === "completed") return NextResponse.json({ error: "รอบนี้ส่งแล้ว" }, { status: 409 });
+    const exam = await resumeExam(row, snapshot);
+    if (action === "complete" && exam.minutes === 0 && body?.untimed !== true) {
+      return NextResponse.json({ error: "ชุดนี้เปลี่ยนเป็นไม่จับเวลาแล้ว รีเฟรชหน้าเพื่อทำต่อ" }, { status: 409 });
+    }
     const raw = body?.answers && typeof body.answers === "object" && !Array.isArray(body.answers) ? body.answers as Record<string, unknown> : {};
-    const answers = Object.fromEntries(exam.questions.map((question) => [question.id, normalizeAnswer(question, raw[question.id])])) as Record<string, Answer>;
+    const answers = Object.fromEntries(exam.questions.map((question) => {
+      const answer = normalizeAnswer(question, raw[question.id]);
+      if (exam.minutes === 0) answer.timeSeconds = 0;
+      return [question.id, answer];
+    })) as Record<string, Answer>;
     const elapsedSeconds = Math.max(0, Math.min(exam.minutes * 60, Math.floor(Number(body?.elapsedSeconds) || 0)));
     const questionIndex = Math.max(0, Math.min(exam.questions.length - 1, Math.floor(Number(body?.questionIndex) || 0)));
     const now = new Date().toISOString();
@@ -66,7 +84,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ saved: true }, { headers: noStore });
     }
     const { result } = summarizeExam(exam, answers, elapsedSeconds);
-    await db.update(customExamAttempts).set({ answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, resultJson: JSON.stringify(result), status: "completed", completedAt: now, updatedAt: now }).where(eq(customExamAttempts.id, id));
+    await db.update(customExamAttempts).set({ examJson: JSON.stringify(exam), answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, resultJson: JSON.stringify(result), status: "completed", completedAt: now, updatedAt: now }).where(eq(customExamAttempts.id, id));
     return NextResponse.json({ saved: true, result }, { headers: noStore });
   }
   if (row.status !== "completed") return NextResponse.json({ error: "ส่งข้อสอบก่อน" }, { status: 409 });

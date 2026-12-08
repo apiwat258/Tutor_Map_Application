@@ -1,13 +1,13 @@
 import type { Question } from "@/lib/assessment";
 import { formatLessons } from "@/lib/format-content";
 import { moduleLessons } from "@/lib/module-content";
+import { hsk4DayOne } from "@/lib/hsk4-study";
 
 export type Lesson = { day: number; title: string; subtitle: string; duration: number; quizMinutes: number; sourceUrl: string; contentUrl?: string; audioUrl?: string; intro: string; notes: string[]; questions: Question[] };
 
 export const lessons: Record<string, Lesson[]> = {
   hsk4: [
-    { day: 1, title: "จับจุดอ่อนจากการอ่าน", subtitle: "การนัดหมาย เหตุผล และเวลา", duration: 120, quizMinutes: 18,
-      sourceUrl: "https://drive.google.com/drive/folders/1ED2kAVEb5-_oYetoAb8aY10OhfixslSm",
+    { day: 1, ...hsk4DayOne, subtitle: "การนัดหมาย เหตุผล และเวลา", duration: 120, quizMinutes: 18,
       contentUrl: "https://drive.google.com/file/d/1sRy7Ahs29w1eaKQSsfQfZ6MNS_BhKGV2/preview",
       audioUrl: "https://drive.google.com/file/d/1TNW9BdKGjRAM7JMGvj-3f5p_WJQoDbI9/view?usp=drivesdk",
       intro: "ลองตอบส่วนอ่านก่อนเปิดเฉลย จากนั้นเปิดแพ็กต้นฉบับเพื่อฝึกฟังด้วยเสียงจริง แล้วจดข้อที่เดาหรือยังไม่เข้าใจ",

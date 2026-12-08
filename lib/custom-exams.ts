@@ -68,8 +68,10 @@ export function sanitizeExam(raw: unknown, id: string, learnerId: string, course
   const questions = value.questions.map(sanitizeQuestion);
   if (new Set(questions.map((question) => question.id)).size !== questions.length) throw new Error("รหัสข้อสอบซ้ำกัน");
   const minutes = Number(value.minutes);
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 360) throw new Error("เวลารวมต้องเป็น 1–360 นาที");
-  return { id, learnerId, courseId, title: text(value.title, 160), description: text(value.description, 1000), minutes, enforceQuestionTime: value.enforceQuestionTime === true, questions, status: value.status === "published" ? "published" : "draft" };
+  if (value.minutes !== 0 && (!Number.isInteger(minutes) || minutes < 1 || minutes > 360)) {
+    throw new Error("เวลารวมต้องเป็น 0–360 นาที (0 คือไม่จับเวลา)");
+  }
+  return { id, learnerId, courseId, title: text(value.title, 160), description: text(value.description, 1000), minutes, enforceQuestionTime: minutes > 0 && value.enforceQuestionTime === true, questions, status: value.status === "published" ? "published" : "draft" };
 }
 
 export function publishErrors(exam: CustomExam): string[] {
@@ -82,7 +84,7 @@ export function publishErrors(exam: CustomExam): string[] {
     const answers = question.answers ?? [];
     const kind = question.kind ?? "single";
     if (!question.topic || !question.prompt) errors.push(`${name}: กรอกหัวข้อและคำถาม`);
-    if (!question.targetSeconds || question.targetSeconds < 1) errors.push(`${name}: กำหนดเวลารายข้อ`);
+    if (exam.minutes > 0 && (!question.targetSeconds || question.targetSeconds < 1)) errors.push(`${name}: กำหนดเวลารายข้อ`);
     if (["single", "multiple", "reading", "listening", "order", "match", "checklist"].includes(kind) && (options.length < 2 || options.some((option) => !option))) errors.push(`${name}: ใส่ตัวเลือกอย่างน้อย 2 ข้อให้ครบ`);
     if (["single", "reading", "listening"].includes(kind) && (question.answer === undefined || question.answer < 0 || question.answer >= options.length)) errors.push(`${name}: เลือกคำตอบที่ถูก`);
     if (kind === "multiple" && (!answers.length || answers.some((answer) => answer < 0 || answer >= options.length))) errors.push(`${name}: เลือกคำตอบที่ถูกอย่างน้อยหนึ่งข้อ`);
