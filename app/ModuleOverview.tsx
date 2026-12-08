@@ -1,6 +1,8 @@
 "use client";
 
-import { ArrowLeft, BookOpen, CalendarDays, Check, Clock3, Play, RotateCcw, Target } from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, BookOpen, CalendarDays, Check, Clock3, FileText, Play, RotateCcw, Target } from "lucide-react";
 
 export type RoadmapDay = { day: number; title: string; subtitle: string; duration: number; quizMinutes: number; questionCount: number; reviewQuestionCount?: number; scheduledOn: string | null; completedAt: string | null; status: "completed" | "current" | "upcoming" };
 export type ModuleProgress = { currentDay: number | null; roadmap: RoadmapDay[]; completedDays: number[]; lastResult: { correct: number; autoTotal?: number; total: number; elapsedSeconds: number; reflectionDone?: boolean } | null; startedOn: string | null };
@@ -10,10 +12,22 @@ function dateLabel(date: string | null) {
   return new Date(`${date.slice(0, 10)}T12:00:00.000Z`).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric" });
 }
 
-export function ModuleOverview({ courseId, title, description, learnerName, progress, planReason, quizStarted, onBack, onOpenLesson, onResumeQuiz, onOpenResult }: {
-  courseId: string; title: string; description: string; learnerName: string; progress: ModuleProgress | null; planReason?: string; quizStarted: boolean;
+type PublishedExam = { id: string; courseId: string; title: string; minutes: number; questionCount: number; status: string };
+
+export function ModuleOverview({ courseId, learnerId, title, description, learnerName, progress, planReason, quizStarted, onBack, onOpenLesson, onResumeQuiz, onOpenResult }: {
+  courseId: string; learnerId: string; title: string; description: string; learnerName: string; progress: ModuleProgress | null; planReason?: string; quizStarted: boolean;
   onBack: () => void; onOpenLesson: () => void; onResumeQuiz: () => void; onOpenResult: () => void;
 }) {
+  const [publishedExams, setPublishedExams] = useState<PublishedExam[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setPublishedExams([]);
+    fetch(`/api/exams?learner=${encodeURIComponent(learnerId)}`, { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() as Promise<{ exams?: PublishedExam[] }> : Promise.reject(new Error("โหลดข้อสอบไม่สำเร็จ")))
+      .then((data) => setPublishedExams((data.exams ?? []).filter((exam) => exam.courseId === courseId && exam.status === "published")))
+      .catch(() => { if (!controller.signal.aborted) setPublishedExams([]); });
+    return () => controller.abort();
+  }, [learnerId, courseId]);
   const roadmap = progress?.roadmap ?? [];
   const current = roadmap.find((day) => day.status === "current");
   const completed = progress?.completedDays.length ?? 0;
@@ -31,7 +45,13 @@ export function ModuleOverview({ courseId, title, description, learnerName, prog
         <span><Clock3 size={17} /> {roadmap.reduce((total, day) => total + day.duration, 0)} นาทีโดยประมาณ</span>
       </div>
       <div className="module-progress" role="progressbar" aria-valuenow={completed} aria-valuemin={0} aria-valuemax={roadmap.length} aria-label="ความคืบหน้าโมดูล"><span style={{ width: `${percent}%` }} /></div>
+      <Link className="secondary-button module-exams-link" href="/exams"><FileText size={17} /> ดูชุดข้อสอบของวิชานี้</Link>
     </header>
+
+    {publishedExams.length > 0 && <section className="module-published-exams" aria-labelledby="published-exams-title">
+      <div><span className="eyebrow">พร้อมทำ</span><h2 id="published-exams-title">ชุดข้อสอบของวิชานี้</h2></div>
+      {publishedExams.map((exam) => <div className="module-published-exam" key={exam.id}><div><strong>{exam.title}</strong><span>{exam.questionCount} ข้อ · {exam.minutes} นาที</span></div><Link className="primary-button" href="/exams">ไปทำข้อสอบ</Link></div>)}
+    </section>}
 
     {courseId === "dp900" && current && <section className="module-next" aria-labelledby="module-next-title">
       <div className="module-next-main">
