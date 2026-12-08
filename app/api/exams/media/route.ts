@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { customExams } from "@/db/schema";
-import { isAuthorized } from "@/lib/auth";
+import { isAuthorized, siteLearnerId } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +11,8 @@ const key = (examId: string, questionId: string, type: string) => `custom-exams/
 
 async function validExam(id: string, writable = false) {
   if (!safeId(id)) return false;
-  const [row] = await getDb().select({ id: customExams.id, status: customExams.status }).from(customExams).where(eq(customExams.id, id)).limit(1);
-  return Boolean(row && (!writable || row.status !== "archived"));
+  const [row] = await getDb().select({ id: customExams.id, learnerId: customExams.learnerId, status: customExams.status }).from(customExams).where(eq(customExams.id, id)).limit(1);
+  return Boolean(row && row.learnerId === siteLearnerId() && (!writable || row.status !== "archived"));
 }
 
 export async function GET(request: Request) {

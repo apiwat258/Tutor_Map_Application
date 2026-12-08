@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { customExamAttempts, customExams } from "@/db/schema";
-import { isAuthorized } from "@/lib/auth";
+import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { normalizeAnswer, type Answer } from "@/lib/assessment";
 import { publicExam, summarizeExam, type CustomExam } from "@/lib/custom-exams";
 
@@ -22,12 +22,12 @@ export async function GET(request: Request) {
   const id = url.searchParams.get("id");
   if (id) {
     const [row] = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
-    if (!row) return NextResponse.json({ error: "ไม่พบผลสอบ" }, { status: 404 });
+    if (!row || row.learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผลสอบ" }, { status: 404 });
     return NextResponse.json({ attempt: attemptPayload(row) }, { headers: noStore });
   }
   const examId = url.searchParams.get("exam") ?? "";
-  const [exam] = await getDb().select({ id: customExams.id }).from(customExams).where(eq(customExams.id, examId)).limit(1);
-  if (!exam) return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
+  const [exam] = await getDb().select({ id: customExams.id, learnerId: customExams.learnerId }).from(customExams).where(eq(customExams.id, examId)).limit(1);
+  if (!exam || exam.learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
   const rows = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.examId, examId)).orderBy(desc(customExamAttempts.createdAt)).limit(30);
   return NextResponse.json({ attempts: rows.map((row) => { const result = row.status === "completed" ? parse<{ correct: number; autoTotal: number; total: number; pendingReview: number } | null>(row.resultJson, null) : null; return { id: row.id, status: row.status, elapsedSeconds: row.elapsedSeconds, createdAt: row.createdAt, completedAt: row.completedAt, result: result ? { correct: result.correct, autoTotal: result.autoTotal, total: result.total, pendingReview: result.pendingReview } : null }; }) }, { headers: noStore });
 }
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   if (action === "start") {
     const examId = typeof body?.examId === "string" ? body.examId : "";
     const [row] = await db.select().from(customExams).where(and(eq(customExams.id, examId), eq(customExams.status, "published"))).limit(1);
-    if (!row) return NextResponse.json({ error: "แบบทดสอบยังไม่พร้อม" }, { status: 404 });
+    if (!row || row.learnerId !== siteLearnerId()) return NextResponse.json({ error: "แบบทดสอบยังไม่พร้อม" }, { status: 404 });
     const exam: CustomExam = { id: row.id, learnerId: row.learnerId, courseId: row.courseId, title: row.title, description: row.description, minutes: row.minutes, enforceQuestionTime: row.enforceQuestionTime, questions: parse(row.questionsJson, []), status: "published" };
     if (!exam.questions.length) return NextResponse.json({ error: "ยังไม่มีข้อสอบ" }, { status: 400 });
     const now = new Date().toISOString();
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   }
   const id = typeof body?.id === "string" ? body.id : "";
   const [row] = await db.select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
-  if (!row) return NextResponse.json({ error: "ไม่พบรอบสอบ" }, { status: 404 });
+  if (!row || row.learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบรอบสอบ" }, { status: 404 });
   const exam = parse<CustomExam>(row.examJson, null as unknown as CustomExam);
   if (!exam) return NextResponse.json({ error: "ข้อมูลรอบสอบไม่ครบ" }, { status: 500 });
   if (action === "save" || action === "complete") {

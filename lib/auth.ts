@@ -3,6 +3,10 @@ import { env } from "cloudflare:workers";
 const COOKIE = "study_access";
 const encoder = new TextEncoder();
 
+export function siteLearnerId(): "mark" | "sister" | null {
+  return env.SITE_LEARNER_ID === "mark" || env.SITE_LEARNER_ID === "sister" ? env.SITE_LEARNER_ID : null;
+}
+
 function toBase64Url(bytes: Uint8Array) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -28,6 +32,7 @@ export async function issueCookie() {
 }
 
 export async function isAuthorized(request: Request) {
+  if (!siteLearnerId()) return false;
   const cookie = request.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE}=`));
   if (!cookie) return false;
   const [payload, signature] = cookie.slice(COOKIE.length + 1).split(".");

@@ -4,5 +4,6 @@ declare namespace Cloudflare {
     BUCKET?: R2Bucket;
     ACCESS_CODE?: string;
     SESSION_SECRET?: string;
+    SITE_LEARNER_ID?: "mark" | "sister";
   }
 }

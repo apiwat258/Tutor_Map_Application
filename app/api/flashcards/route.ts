@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { attempts, flashcards } from "@/db/schema";
-import { isAuthorized } from "@/lib/auth";
+import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { courses, learners } from "@/lib/catalog";
 import { lessonFor } from "@/lib/content";
 import { deckForCourse, decks, examCardFront, scheduleReview, starterCards, type DeckId, type ReviewRating } from "@/lib/flashcards";
@@ -25,6 +25,7 @@ function correctAnswer(question: Question) {
 export async function GET(request: Request) {
   if (!(await isAuthorized(request))) return Response.json({ error: "ต้องกรอกรหัสก่อน" }, { status: 401 });
   const learnerId = new URL(request.url).searchParams.get("learner") ?? "";
+  if (learnerId !== siteLearnerId()) return Response.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   if (!learners.some((learner) => learner.id === learnerId)) return Response.json({ error: "ไม่พบผู้เรียน" }, { status: 400 });
   const cards = await getDb().select().from(flashcards).where(eq(flashcards.learnerId, learnerId));
   return Response.json({ cards: cards.sort((a, b) => a.dueAt.localeCompare(b.dueAt)) }, { headers: { "Cache-Control": "no-store" } });
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin) return Response.json({ error: "Invalid origin" }, { status: 403 });
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const learnerId = typeof body?.learnerId === "string" ? body.learnerId : "";
+  if (learnerId !== siteLearnerId()) return Response.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   const deckId = typeof body?.deckId === "string" ? body.deckId : "";
   const action = typeof body?.action === "string" ? body.action : "";
   if (!validDeck(learnerId, deckId)) return Response.json({ error: "ไม่พบชุดการ์ด" }, { status: 400 });

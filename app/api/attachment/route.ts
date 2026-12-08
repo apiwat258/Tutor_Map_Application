@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { attempts } from "@/db/schema";
-import { isAuthorized } from "@/lib/auth";
+import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { courses } from "@/lib/catalog";
 import { lessonFor } from "@/lib/content";
 
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   const courseId = url.searchParams.get("course") ?? "";
   const day = Number(url.searchParams.get("day"));
   const questionId = url.searchParams.get("question") ?? "";
-  if (!valid(learnerId, courseId, day, questionId) || !(await completed(learnerId, courseId, day))) return new Response("Not found", { status: 404 });
+  if (learnerId !== siteLearnerId() || !valid(learnerId, courseId, day, questionId) || !(await completed(learnerId, courseId, day))) return new Response("Not found", { status: 404 });
   if (!env.BUCKET) return new Response("Storage unavailable", { status: 503 });
   const object = await env.BUCKET.get(key(learnerId, courseId, day, questionId));
   if (!object) return new Response("Not found", { status: 404 });
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const day = Number(form?.get("day"));
   const questionId = String(form?.get("questionId") ?? "");
   const file = form?.get("file");
-  if (!valid(learnerId, courseId, day, questionId)) return Response.json({ error: "ไม่พบข้อเขียน" }, { status: 400 });
+  if (learnerId !== siteLearnerId() || !valid(learnerId, courseId, day, questionId)) return Response.json({ error: "ไม่พบข้อเขียน" }, { status: 400 });
   const row = await completed(learnerId, courseId, day);
   if (!row) return Response.json({ error: "ส่งข้อสอบก่อนแนบภาพ" }, { status: 409 });
   if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size < 1 || file.size > 5_000_000) return Response.json({ error: "ใช้ภาพ JPG, PNG หรือ WebP ขนาดไม่เกิน 5 MB" }, { status: 400 });

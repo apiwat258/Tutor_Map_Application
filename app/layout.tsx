@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Learning Module — Roadmap และแบบทดสอบ",
-  description: "เลือกผู้เรียน เปิดโมดูล เรียนตาม roadmap ทำแบบทดสอบและทวนด้วยการ์ด",
+  description: "เข้าเว็บของผู้เรียน เปิดโมดูล เรียนตาม roadmap ทำแบบทดสอบและทวนด้วยการ์ด",
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

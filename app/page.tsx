@@ -90,7 +90,7 @@ export default function Home() {
   const answered = lesson?.questions.filter((item) => isAnswered(item, answers[item.id])).length ?? 0;
 
   useEffect(() => {
-    fetch("/api/access", { cache: "no-store" }).then((response) => response.json() as Promise<{ authenticated?: boolean }>).then((data) => setAuthed(Boolean(data.authenticated))).catch(() => setError("เชื่อมต่อเว็บไม่ได้")).finally(() => setChecking(false));
+    fetch("/api/access", { cache: "no-store" }).then((response) => response.json() as Promise<{ authenticated?: boolean; learnerId?: string | null }>).then((data) => { setAuthed(Boolean(data.authenticated)); setLearnerId(data.authenticated ? data.learnerId ?? null : null); }).catch(() => setError("เชื่อมต่อเว็บไม่ได้")).finally(() => setChecking(false));
   }, []);
 
   const save = useCallback((nextAnswers: Record<string, Answer>, nextElapsed: number, action: "save" | "complete" = "save", started = quizStarted, reached = maxReached) => {
@@ -122,9 +122,9 @@ export default function Home() {
   async function enter(event: React.FormEvent) {
     event.preventDefault(); setError("");
     const response = await fetch("/api/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
-    const data = await response.json() as { error?: string };
+    const data = await response.json() as { error?: string; learnerId?: string };
     if (!response.ok) { setError(data.error ?? "เข้าใช้ไม่ได้"); return; }
-    setAuthed(true); setCode("");
+    setAuthed(true); setLearnerId(data.learnerId ?? null); setCode("");
   }
   async function openCourse(nextLearner: string, nextCourse: string) {
     const requestId = ++courseLoadRef.current;
@@ -151,10 +151,6 @@ export default function Home() {
     setResult(data.lastResult); setPlan(data.nextPlan);
     setReflectionNotes(Object.fromEntries((data.lastResult?.details ?? []).filter((item) => item.guessed).map((item) => [item.id, item.note ?? ""])));
     if (data.lastResult?.reflectionDone === false) setScreen("reflect");
-  }
-  function selectLearner(nextLearner: string | null) {
-    courseLoadRef.current += 1;
-    setLearnerId(nextLearner); setCourseId(null); setProgress(null); setScreen("home");
   }
   function showHome() { courseLoadRef.current += 1; pause(); setScreen("home"); setCourseId(null); }
   function pause() {
@@ -231,9 +227,9 @@ export default function Home() {
   }
 
   if (checking) return <div className="center-screen">กำลังเปิดพื้นที่เรียน...</div>;
-  if (!authed) return <main className="access-page"><section className="access-art"><div className="brand-mark">L</div><div><span className="eyebrow light">LEARNING MODULE</span><h1>เรียนเป็นขั้น<br />ทวนให้แม่น</h1><p>เปิดแบบทดสอบ ดูผล และวางแผนบทถัดไป<br />ได้ในที่เดียว</p></div><div className="art-ring ring-one" /><div className="art-ring ring-two" /></section><section className="access-form-wrap"><form className="access-form" onSubmit={enter}><span className="icon-box"><LockKeyhole size={22} /></span><span className="eyebrow">WELCOME BACK</span><h2>เข้าพื้นที่เรียน</h2><p>ใส่รหัสกลางที่ใช้กับลิงก์นี้ แล้วเลือกผู้เรียน</p><label htmlFor="code">รหัสเข้าใช้</label><input id="code" type="password" autoComplete="current-password" value={code} onChange={(event) => setCode(event.target.value)} placeholder="กรอกรหัส" required /><button className="primary-button" type="submit">เข้าเรียน</button>{error && <p className="error" role="alert">{error}</p>}<Link className="access-help-link" href="/guide">อ่านคู่มือการใช้งาน</Link></form></section></main>;
+  if (!authed) return <main className="access-page"><section className="access-art"><div className="brand-mark">L</div><div><span className="eyebrow light">LEARNING MODULE</span><h1>เรียนเป็นขั้น<br />ทวนให้แม่น</h1><p>เปิดแบบทดสอบ ดูผล และวางแผนบทถัดไป<br />ได้ในที่เดียว</p></div><div className="art-ring ring-one" /><div className="art-ring ring-two" /></section><section className="access-form-wrap"><form className="access-form" onSubmit={enter}><span className="icon-box"><LockKeyhole size={22} /></span><span className="eyebrow">WELCOME BACK</span><h2>เข้าพื้นที่เรียน</h2><p>ใส่รหัสผ่านของเว็บนี้เพื่อเข้าเรียน</p><label htmlFor="code">รหัสผ่าน</label><input id="code" type="password" autoComplete="current-password" value={code} onChange={(event) => setCode(event.target.value)} placeholder="กรอกรหัสผ่าน" required /><button className="primary-button" type="submit">เข้าเรียน</button>{error && <p className="error" role="alert">{error}</p>}<Link className="access-help-link" href="/guide">อ่านคู่มือการใช้งาน</Link></form></section></main>;
 
-  if (!learner) return <main className="learner-page"><header className="learner-topbar"><span className="learner-brand"><span className="brand-mark small">L</span><strong>Learning Module</strong></span><button className="text-button" onClick={exit}>ออกจากระบบ</button></header><section className="learner-selection"><span className="eyebrow">STEP 01 · WHO IS LEARNING?</span><h1>ใครจะเรียนวันนี้?</h1><p>เลือกผู้เรียนก่อน ระบบจะแยกแบบทดสอบ ผล และแผนเรียนให้แต่ละคน</p><div className="learner-grid">{learners.map((person) => <button key={person.id} className="learner-card" onClick={() => selectLearner(person.id)}><span className="avatar large">{person.initials}</span><span><strong>{person.name}</strong><small>{person.description}</small></span><span className="chevron" aria-hidden="true">›</span></button>)}</div></section></main>;
+  if (!learner) return <main className="center-screen">เว็บนี้ยังไม่ได้กำหนดผู้เรียน</main>;
 
   return <main className="app-shell">
     <aside className="sidebar">
@@ -243,7 +239,7 @@ export default function Home() {
         <button className="side-link active" onClick={showHome}><BookOpen size={18} /> โมดูล</button>
       </nav>
       <div className="side-section">ผู้เรียน</div>
-      {learners.map((person) => <button key={person.id} className={`side-link ${learnerId === person.id ? "learner-active" : ""}`} onClick={() => { pause(); selectLearner(person.id); }}><span className="avatar tiny">{person.initials}</span>{person.name}</button>)}
+      <div className="side-link learner-active"><span className="avatar tiny">{learner.initials}</span>{learner.name}</div>
       <div className="side-bottom"><button className="plain-button" onClick={exit}>ออกจากพื้นที่เรียน</button></div>
     </aside>
     <div className="main-area"><header className="topbar"><div className="mobile-brand"><span className="brand-mark small">L</span><strong>Learning Module</strong></div><span>แบบทดสอบ · ผลวิเคราะห์ · แผนเรียน</span><div className="topbar-actions"><span className="topbar-learner"><span className="avatar tiny">{learner.initials}</span>{learner.name}</span><button className="topbar-exit" onClick={exit} aria-label="ออกจากพื้นที่เรียน"><LogOut size={18} /></button></div></header><div className="content-area">{error && <p className="inline-error" role="alert">{error}</p>}
@@ -274,7 +270,7 @@ export default function Home() {
     </div></div>
     <nav className="mobile-nav assessment-nav" aria-label="เมนูหลักบนมือถือ">
       <button className="active" onClick={showHome}><BookOpen size={20} /><span>โมดูล</span></button>
-      <button onClick={() => { pause(); selectLearner(null); }}><span className="avatar tiny">{learner?.initials ?? "?"}</span><span>ผู้เรียน</span></button>
+      <button onClick={exit}><LogOut size={20} /><span>ออกจากระบบ</span></button>
     </nav>
   </main>;
 }

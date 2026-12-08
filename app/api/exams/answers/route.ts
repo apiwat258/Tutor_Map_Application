@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { customExamAttempts } from "@/db/schema";
-import { isAuthorized } from "@/lib/auth";
+import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import type { CustomExam } from "@/lib/custom-exams";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ const key = (attemptId: string, questionId: string) => `custom-answers/${attempt
 async function completedPaper(attemptId: string, questionId: string) {
   if (!safeId(attemptId) || !safeId(questionId)) return null;
   const [row] = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.id, attemptId)).limit(1);
-  if (!row || row.status !== "completed") return null;
+  if (!row || row.learnerId !== siteLearnerId() || row.status !== "completed") return null;
   const exam = JSON.parse(row.examJson) as CustomExam;
   return exam.questions.some((question) => question.id === questionId && question.kind === "paper") ? row : null;
 }

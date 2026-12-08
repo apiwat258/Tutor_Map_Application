@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { customExams } from "@/db/schema";
-import { isAuthorized } from "@/lib/auth";
+import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { courses, learners } from "@/lib/catalog";
 import { publishErrors, sanitizeExam, type CustomExam } from "@/lib/custom-exams";
 
@@ -22,10 +22,11 @@ export async function GET(request: Request) {
   const id = url.searchParams.get("id");
   if (id) {
     const [row] = await getDb().select().from(customExams).where(eq(customExams.id, id)).limit(1);
-    if (!row || row.status === "archived") return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
+    if (!row || row.learnerId !== siteLearnerId() || row.status === "archived") return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
     return NextResponse.json({ exam: toExam(row) }, { headers: { "Cache-Control": "no-store" } });
   }
   const learnerId = url.searchParams.get("learner") ?? "";
+  if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   if (!learners.some((learner) => learner.id === learnerId)) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 400 });
   const rows = await getDb().select().from(customExams).where(and(eq(customExams.learnerId, learnerId), ne(customExams.status, "archived"))).orderBy(desc(customExams.updatedAt));
   return NextResponse.json({ exams: rows.map((row) => ({ id: row.id, learnerId: row.learnerId, courseId: row.courseId, title: row.title, description: row.description, minutes: row.minutes, enforceQuestionTime: row.enforceQuestionTime, questionCount: (JSON.parse(row.questionsJson) as unknown[]).length, status: row.status, updatedAt: row.updatedAt })) }, { headers: { "Cache-Control": "no-store" } });
@@ -40,7 +41,8 @@ export async function POST(request: Request) {
   if (action === "create") {
     const learnerId = typeof body?.learnerId === "string" ? body.learnerId : "";
     const courseId = typeof body?.courseId === "string" ? body.courseId : "";
-    if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "เลือกผู้เรียนและวิชาให้ถูกต้อง" }, { status: 400 });
+    if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
+    if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "เลือกวิชาให้ถูกต้อง" }, { status: 400 });
     const now = new Date().toISOString();
     const exam = sanitizeExam({ title: "แบบทดสอบใหม่", description: "", minutes: 15, questions: [] }, crypto.randomUUID(), learnerId, courseId);
     await db.insert(customExams).values({ id: exam.id, learnerId, courseId, title: exam.title, description: exam.description, minutes: exam.minutes, enforceQuestionTime: exam.enforceQuestionTime, questionsJson: "[]", status: "draft", createdAt: now, updatedAt: now });
@@ -48,7 +50,7 @@ export async function POST(request: Request) {
   }
   const id = typeof body?.id === "string" ? body.id : "";
   const [row] = await db.select().from(customExams).where(eq(customExams.id, id)).limit(1);
-  if (!row || row.status === "archived") return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
+  if (!row || row.learnerId !== siteLearnerId() || row.status === "archived") return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
   if (action === "archive") {
     await db.update(customExams).set({ status: "archived", updatedAt: new Date().toISOString() }).where(eq(customExams.id, id));
     return NextResponse.json({ saved: true });

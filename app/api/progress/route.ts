@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { attempts, modulePlans } from "@/db/schema";
-import { isAuthorized } from "@/lib/auth";
+import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { lessonFor, lessons, type Lesson } from "@/lib/content";
 import { withReviewQuestions, type PriorResult } from "@/lib/adaptive";
 import { courses } from "@/lib/catalog";
@@ -76,6 +76,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const learnerId = url.searchParams.get("learner") ?? "";
   const courseId = url.searchParams.get("course") ?? "";
+  if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "ไม่พบวิชา" }, { status: 400 });
   const rows = await getDb().select().from(attempts).where(and(eq(attempts.learnerId, learnerId), eq(attempts.courseId, courseId)));
   const [modulePlan] = await getDb().select().from(modulePlans).where(eq(modulePlans.id, `${learnerId}:${courseId}`)).limit(1);
@@ -102,6 +103,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const learnerId = typeof body?.learnerId === "string" ? body.learnerId : "";
   const courseId = typeof body?.courseId === "string" ? body.courseId : "";
+  if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   const day = Number(body?.day);
   const action = typeof body?.action === "string" ? body.action : "";
   if (action === "startModule") {
