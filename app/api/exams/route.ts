@@ -5,6 +5,7 @@ import { customExams } from "@/db/schema";
 import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { courses, learners } from "@/lib/catalog";
 import { publishErrors, sanitizeExam, type CustomExam } from "@/lib/custom-exams";
+import { isHsk4Pretest } from "@/lib/hsk4-pretest";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
   if (id) {
+    if (isHsk4Pretest(id)) return NextResponse.json({ error: "เปิดแบบประเมินนี้จากโมดูล HSK 4" }, { status: 403 });
     const [row] = await getDb().select().from(customExams).where(eq(customExams.id, id)).limit(1);
     if (!row || row.learnerId !== siteLearnerId() || row.status === "archived") return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
     return NextResponse.json({ exam: toExam(row) }, { headers: { "Cache-Control": "no-store" } });
@@ -29,7 +31,7 @@ export async function GET(request: Request) {
   if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   if (!learners.some((learner) => learner.id === learnerId)) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 400 });
   const rows = await getDb().select().from(customExams).where(and(eq(customExams.learnerId, learnerId), ne(customExams.status, "archived"))).orderBy(desc(customExams.updatedAt));
-  return NextResponse.json({ exams: rows.map((row) => ({ id: row.id, learnerId: row.learnerId, courseId: row.courseId, title: row.title, description: row.description, minutes: row.minutes, enforceQuestionTime: row.enforceQuestionTime, questionCount: (JSON.parse(row.questionsJson) as unknown[]).length, status: row.status, updatedAt: row.updatedAt })) }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ exams: rows.map((row) => ({ id: row.id, learnerId: row.learnerId, courseId: row.courseId, title: row.title, description: row.description, minutes: row.minutes, enforceQuestionTime: row.enforceQuestionTime, questionCount: (JSON.parse(row.questionsJson) as unknown[]).length, status: row.status, updatedAt: row.updatedAt, pretest: isHsk4Pretest(row.id) })) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
@@ -49,6 +51,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ exam });
   }
   const id = typeof body?.id === "string" ? body.id : "";
+  if (isHsk4Pretest(id)) return NextResponse.json({ error: "ชุดนี้ใช้เปิดบทเรียน HSK 4 จึงแก้ไขหรือซ่อนจากคลังข้อสอบไม่ได้" }, { status: 403 });
   const [row] = await db.select().from(customExams).where(eq(customExams.id, id)).limit(1);
   if (!row || row.learnerId !== siteLearnerId() || row.status === "archived") return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
   if (action === "archive") {

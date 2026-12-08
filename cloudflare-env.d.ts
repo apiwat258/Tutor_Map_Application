@@ -5,5 +5,6 @@ declare namespace Cloudflare {
     ACCESS_CODE?: string;
     SESSION_SECRET?: string;
     SITE_LEARNER_ID?: "mark" | "sister";
+    HSK4_PRETEST_EXAM_ID?: string;
   }
 }

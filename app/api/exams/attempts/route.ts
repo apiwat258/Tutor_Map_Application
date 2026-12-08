@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { customExamAttempts, customExams } from "@/db/schema";
 import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { normalizeAnswer, type Answer } from "@/lib/assessment";
 import { publicExam, summarizeExam, type CustomExam } from "@/lib/custom-exams";
+import { isHsk4Pretest } from "@/lib/hsk4-pretest";
+import { hsk4PretestSize } from "@/lib/hsk4-study";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +23,7 @@ async function resumeExam(row: AttemptRow, exam: CustomExam) {
 }
 
 function attemptPayload(row: AttemptRow, exam: CustomExam) {
-  return { id: row.id, examId: row.examId, learnerId: row.learnerId, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : parse(row.answersJson, {}), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
+  return { id: row.id, examId: row.examId, learnerId: row.learnerId, pretest: isHsk4Pretest(row.examId), exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : parse(row.answersJson, {}), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
 }
 
 export async function GET(request: Request) {
@@ -53,11 +55,27 @@ export async function POST(request: Request) {
     const [row] = await db.select().from(customExams).where(and(eq(customExams.id, examId), eq(customExams.status, "published"))).limit(1);
     if (!row || row.learnerId !== siteLearnerId()) return NextResponse.json({ error: "แบบทดสอบยังไม่พร้อม" }, { status: 404 });
     const exam: CustomExam = { id: row.id, learnerId: row.learnerId, courseId: row.courseId, title: row.title, description: row.description, minutes: row.minutes, enforceQuestionTime: row.enforceQuestionTime, questions: parse(row.questionsJson, []), status: "published" };
+    const pretest = isHsk4Pretest(examId);
     if (!exam.questions.length) return NextResponse.json({ error: "ยังไม่มีข้อสอบ" }, { status: 400 });
+    if (pretest) {
+      if (exam.learnerId !== "sister" || exam.courseId !== "hsk4" || exam.questions.length !== hsk4PretestSize || exam.minutes !== 0) {
+        return NextResponse.json({ error: "แบบประเมินก่อนเรียนยังไม่พร้อม" }, { status: 409 });
+      }
+      const [existing] = await db.select().from(customExamAttempts).where(and(
+        eq(customExamAttempts.examId, examId),
+        eq(customExamAttempts.learnerId, exam.learnerId),
+        eq(customExamAttempts.status, "in_progress"),
+        sql`json_array_length(${customExamAttempts.examJson}, '$.questions') = ${hsk4PretestSize}`,
+      )).orderBy(desc(customExamAttempts.updatedAt)).limit(1);
+      if (existing) {
+        const snapshot = parse<CustomExam>(existing.examJson, exam);
+        return NextResponse.json({ attempt: attemptPayload(existing, await resumeExam(existing, snapshot)) }, { headers: noStore });
+      }
+    }
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
-    await db.insert(customExamAttempts).values({ id, examId, learnerId: exam.learnerId, examJson: JSON.stringify(exam), answersJson: "{}", elapsedSeconds: 0, questionIndex: 0, status: "in_progress", createdAt: now, updatedAt: now });
-    return NextResponse.json({ attempt: { id, examId, learnerId: exam.learnerId, exam: publicExam(exam), answers: {}, elapsedSeconds: 0, questionIndex: 0, status: "in_progress", result: null, createdAt: now, completedAt: null } }, { headers: noStore });
+    const [started] = await db.insert(customExamAttempts).values({ id, examId, learnerId: exam.learnerId, examJson: JSON.stringify(exam), answersJson: "{}", elapsedSeconds: 0, questionIndex: 0, status: "in_progress", createdAt: now, updatedAt: now }).returning();
+    return NextResponse.json({ attempt: attemptPayload(started, exam) }, { headers: noStore });
   }
   const id = typeof body?.id === "string" ? body.id : "";
   const [row] = await db.select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
@@ -79,12 +97,17 @@ export async function POST(request: Request) {
     const elapsedSeconds = Math.max(0, Math.min(exam.minutes * 60, Math.floor(Number(body?.elapsedSeconds) || 0)));
     const questionIndex = Math.max(0, Math.min(exam.questions.length - 1, Math.floor(Number(body?.questionIndex) || 0)));
     const now = new Date().toISOString();
+    const inProgress = and(eq(customExamAttempts.id, id), eq(customExamAttempts.status, "in_progress"));
     if (action === "save") {
-      await db.update(customExamAttempts).set({ answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, updatedAt: now }).where(eq(customExamAttempts.id, id));
+      await db.update(customExamAttempts).set({ answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, updatedAt: now }).where(inProgress);
       return NextResponse.json({ saved: true }, { headers: noStore });
     }
     const { result } = summarizeExam(exam, answers, elapsedSeconds);
-    await db.update(customExamAttempts).set({ examJson: JSON.stringify(exam), answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, resultJson: JSON.stringify(result), status: "completed", completedAt: now, updatedAt: now }).where(eq(customExamAttempts.id, id));
+    if (isHsk4Pretest(row.examId) && (result.total !== hsk4PretestSize || result.answered !== hsk4PretestSize)) {
+      return NextResponse.json({ error: `ตอบให้ครบ ${hsk4PretestSize} ข้อก่อนส่งแบบประเมิน` }, { status: 400 });
+    }
+    const [completed] = await db.update(customExamAttempts).set({ examJson: JSON.stringify(exam), answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, resultJson: JSON.stringify(result), status: "completed", completedAt: now, updatedAt: now }).where(inProgress).returning({ id: customExamAttempts.id });
+    if (!completed) return NextResponse.json({ error: "รอบนี้ส่งแล้ว" }, { status: 409 });
     return NextResponse.json({ saved: true, result }, { headers: noStore });
   }
   if (row.status !== "completed") return NextResponse.json({ error: "ส่งข้อสอบก่อน" }, { status: 409 });

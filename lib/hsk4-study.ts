@@ -1,3 +1,5 @@
+export const hsk4PretestSize = 70;
+
 export const hsk4DayOne = {
   title: "จับจุดอ่อนจากการอ่าน",
   sourceUrl: "https://drive.google.com/drive/folders/1ED2kAVEb5-_oYetoAb8aY10OhfixslSm",

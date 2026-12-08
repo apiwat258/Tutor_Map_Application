@@ -21,6 +21,8 @@
 
 ต้องมี Node.js 22.13 ขึ้นไป รัน `npm ci` จากนั้นสร้างไฟล์ `.dev.vars` โดยกำหนด `ACCESS_CODE`, `SESSION_SECRET` และ `SITE_LEARNER_ID` (`mark` หรือ `sister`) เป็นค่าทดสอบเฉพาะเครื่อง แล้วรัน `npm run dev` เปิด URL ที่แสดงในเทอร์มินัล
 
+สำหรับเว็บพี่สาว ตั้ง `HSK4_PRETEST_EXAM_ID` เป็นรหัสของแบบประเมิน HSK 4 ที่เผยแพร่แล้ว มี 70 ข้อ และไม่จับเวลา ระบบเปิดบทเรียนเมื่อส่งชุดนั้นครบทุกข้อ
+
 ฐานข้อมูลใช้ binding `DB` ตาม `.openai/hosting.json` และใช้ migration ใน `drizzle/` ตามลำดับ รวมถึงตาราง `flashcards` ใน `0002_open_warbird.sql` และตาราง `module_plans` พร้อมวันที่บันทึกผลใน `0003_amazing_synch.sql`
 
 ตรวจโค้ดด้วย `npx tsc --noEmit` และสร้างไฟล์เผยแพร่ด้วย `npm run build`

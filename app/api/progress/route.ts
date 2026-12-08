@@ -8,11 +8,19 @@ import { withReviewQuestions, type PriorResult } from "@/lib/adaptive";
 import { courses } from "@/lib/catalog";
 import { grade, isAnswered, normalizeAnswer, type Answer } from "@/lib/assessment";
 import { bangkokToday, studyDate } from "@/lib/module-roadmap";
+import { requiredHsk4Pretest, type Hsk4PretestGate } from "@/lib/hsk4-pretest";
 
 export const dynamic = "force-dynamic";
 
 function validPair(learnerId: string, courseId: string) {
   return courses.some((course) => course.id === courseId && course.learnerId === learnerId);
+}
+
+function lockedForPretest(pretest: Hsk4PretestGate) {
+  return NextResponse.json({ pretest, error: "ส่งแบบประเมินก่อนเรียนให้ครบเพื่อเปิดบทเรียน" }, {
+    status: 409,
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 function parseJson(value: string | null, fallback: unknown) {
@@ -78,6 +86,8 @@ export async function GET(request: Request) {
   const courseId = url.searchParams.get("course") ?? "";
   if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "ไม่พบวิชา" }, { status: 400 });
+  const pretest = await requiredHsk4Pretest(learnerId, courseId);
+  if (pretest) return lockedForPretest(pretest);
   const rows = await getDb().select().from(attempts).where(and(eq(attempts.learnerId, learnerId), eq(attempts.courseId, courseId)));
   const [modulePlan] = await getDb().select().from(modulePlans).where(eq(modulePlans.id, `${learnerId}:${courseId}`)).limit(1);
   const sorted = rows.sort((a, b) => a.day - b.day);
@@ -106,12 +116,14 @@ export async function POST(request: Request) {
   if (learnerId !== siteLearnerId()) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 404 });
   const day = Number(body?.day);
   const action = typeof body?.action === "string" ? body.action : "";
+  if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "ไม่พบวิชา" }, { status: 400 });
+  const pretest = await requiredHsk4Pretest(learnerId, courseId);
+  if (pretest) return lockedForPretest(pretest);
   if (action === "startModule") {
-    if (!validPair(learnerId, courseId)) return NextResponse.json({ error: "ไม่พบวิชา" }, { status: 400 });
     await getDb().insert(modulePlans).values({ id: `${learnerId}:${courseId}`, learnerId, courseId, startedOn: bangkokToday() }).onConflictDoNothing();
     return NextResponse.json({ saved: true });
   }
-  if (!validPair(learnerId, courseId) || !lessonFor(courseId, day) || !["save", "complete", "reflect", "review"].includes(action)) return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
+  if (!lessonFor(courseId, day) || !["save", "complete", "reflect", "review"].includes(action)) return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
   const id = `${learnerId}:${courseId}:${day}`;
   const db = getDb();
   const existing = await db.select().from(attempts).where(eq(attempts.id, id)).limit(1);

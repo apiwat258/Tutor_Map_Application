@@ -14,6 +14,7 @@ import { Dp900DayOne } from "@/app/Dp900DayOne";
 import { ankiRows, ankiTsv } from "@/lib/anki-export";
 import { topicResults } from "@/lib/result-insights";
 import { emptyAnswer, isAnswered, type Answer, type Question } from "@/lib/assessment";
+import type { Hsk4PretestGate } from "@/lib/hsk4-pretest";
 
 type PublicQuestion = Omit<Question, "answer" | "answers" | "answerText" | "explanation" | "rubric">;
 type Lesson = { day: number; title: string; subtitle: string; duration: number; quizMinutes: number; sourceUrl: string; audioUrl?: string; intro: string; notes: string[]; questions: PublicQuestion[] };
@@ -68,6 +69,8 @@ export default function Home() {
   const [learnerId, setLearnerId] = useState<string | null>(null);
   const [courseId, setCourseId] = useState<string | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [pretest, setPretest] = useState<Hsk4PretestGate | null>(null);
+  const [startingPretest, setStartingPretest] = useState(false);
   const [screen, setScreen] = useState<Screen>("home");
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [elapsed, setElapsed] = useState(0);
@@ -90,7 +93,15 @@ export default function Home() {
   const answered = lesson?.questions.filter((item) => isAnswered(item, answers[item.id])).length ?? 0;
 
   useEffect(() => {
-    fetch("/api/access", { cache: "no-store" }).then((response) => response.json() as Promise<{ authenticated?: boolean; learnerId?: string | null }>).then((data) => { setAuthed(Boolean(data.authenticated)); setLearnerId(data.authenticated ? data.learnerId ?? null : null); }).catch(() => setError("เชื่อมต่อเว็บไม่ได้")).finally(() => setChecking(false));
+    fetch("/api/access", { cache: "no-store" })
+      .then((response) => response.json() as Promise<{ authenticated?: boolean; learnerId?: string | null }>)
+      .then((data) => {
+        setAuthed(Boolean(data.authenticated));
+        setLearnerId(data.authenticated ? data.learnerId ?? null : null);
+        if (data.authenticated && data.learnerId) openRequestedModule(data.learnerId);
+      })
+      .catch(() => setError("เชื่อมต่อเว็บไม่ได้"))
+      .finally(() => setChecking(false));
   }, []);
 
   const save = useCallback((nextAnswers: Record<string, Answer>, nextElapsed: number, action: "save" | "complete" = "save", started = quizStarted, reached = maxReached) => {
@@ -125,19 +136,52 @@ export default function Home() {
     const data = await response.json() as { error?: string; learnerId?: string };
     if (!response.ok) { setError(data.error ?? "เข้าใช้ไม่ได้"); return; }
     setAuthed(true); setLearnerId(data.learnerId ?? null); setCode("");
+    if (data.learnerId) openRequestedModule(data.learnerId);
+  }
+  function openRequestedModule(nextLearner: string) {
+    if (nextLearner === "sister" && new URLSearchParams(window.location.search).get("course") === "hsk4") {
+      void openCourse(nextLearner, "hsk4");
+    }
+  }
+  async function openPretest(examId: string) {
+    const requestId = courseLoadRef.current;
+    setStartingPretest(true);
+    setError("");
+    try {
+      const response = await fetch("/api/exams/attempts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start", examId }),
+      });
+      const data = await response.json() as { attempt?: { id: string }; error?: string };
+      if (!response.ok || !data.attempt) throw new Error(data.error ?? "เปิดแบบประเมินไม่ได้");
+      if (requestId === courseLoadRef.current) window.location.assign(`/exams?attempt=${encodeURIComponent(data.attempt.id)}`);
+    } catch (reason) {
+      if (requestId === courseLoadRef.current) setError(reason instanceof Error ? reason.message : "เปิดแบบประเมินไม่ได้");
+    } finally {
+      if (requestId === courseLoadRef.current) setStartingPretest(false);
+    }
   }
   async function openCourse(nextLearner: string, nextCourse: string) {
     const requestId = ++courseLoadRef.current;
-    setRunning(false); setError(""); setLearnerId(nextLearner); setCourseId(nextCourse); setProgress(null); setScreen("overview");
+    setRunning(false); setError(""); setLearnerId(nextLearner); setCourseId(nextCourse); setProgress(null); setPretest(null); setStartingPretest(false); setScreen("overview");
     let response: Response;
     let data: Progress & { error?: string };
     try {
       const started = await fetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ learnerId: nextLearner, courseId: nextCourse, action: "startModule" }) });
-      if (!started.ok) throw new Error("เริ่มแผนการเรียนไม่ได้");
+      if (!started.ok) {
+        const blocked = await started.json() as { pretest?: Hsk4PretestGate; error?: string };
+        if (requestId !== courseLoadRef.current) return;
+        if (blocked.pretest) {
+          setPretest(blocked.pretest);
+          return;
+        }
+        throw new Error(blocked.error ?? "เริ่มแผนการเรียนไม่ได้");
+      }
       response = await fetch(`/api/progress?learner=${encodeURIComponent(nextLearner)}&course=${encodeURIComponent(nextCourse)}`, { cache: "no-store" });
       data = await response.json() as Progress & { error?: string };
-    } catch {
-      if (requestId === courseLoadRef.current) setError("โหลดผลเรียนไม่ได้");
+    } catch (reason) {
+      if (requestId === courseLoadRef.current) setError(reason instanceof Error ? reason.message : "โหลดผลเรียนไม่ได้");
       return;
     }
     if (requestId !== courseLoadRef.current) return;
@@ -247,7 +291,27 @@ export default function Home() {
 
       {screen === "home" && <ModuleDashboard learnerId={learner.id} learnerName={learner.name} onOpenCourse={(id) => openCourse(learner.id, id)} />}
 
-      {screen === "overview" && course && <ModuleOverview courseId={course.id} learnerId={learner.id} title={course.title} description={course.description} learnerName={learner.name} progress={progress} planReason={plan?.reason} quizStarted={quizStarted} onBack={showHome} onOpenLesson={() => setScreen("learn")} onResumeQuiz={() => setScreen("quiz")} onOpenResult={() => { if (progress?.lastResult) { setResult(progress.lastResult); setScreen(progress.lastResult.reflectionDone === false ? "reflect" : "result"); } }} />}
+      {screen === "overview" && course && pretest && (
+        <div className="module-page">
+          <button className="back-button" onClick={showHome}><ChevronLeft size={17} /> ทุกโมดูล</button>
+          <section className="module-hero" aria-labelledby="pretest-title">
+            <span className="eyebrow">{course.title}</span>
+            <h1 id="pretest-title">แบบประเมินก่อนเรียน HSK 4</h1>
+            <p>ตอบและส่งให้ครบ {pretest.questionCount} ข้อเพื่อเปิดบทเรียนรายวัน คะแนนใช้บอกหัวข้อที่ควรทวน</p>
+            <div className="module-summary">
+              <span><FileText size={17} /> {pretest.questionCount} ข้อ</span>
+              <span>ไม่จับเวลา</span>
+            </div>
+            {pretest.examId ? (
+              <button className="primary-button" onClick={() => pretest.examId && openPretest(pretest.examId)} disabled={startingPretest}>
+                <Play size={17} /> {startingPretest ? "กำลังเปิดแบบประเมิน..." : "เปิดแบบประเมินก่อนเรียน"}
+              </button>
+            ) : <p>แบบประเมินยังเปิดไม่ได้ ลองรีเฟรชหน้าอีกครั้ง</p>}
+          </section>
+        </div>
+      )}
+      {screen === "overview" && course && !pretest && !progress && !error && <div className="loading-card">กำลังเปิดโมดูล...</div>}
+      {screen === "overview" && course && !pretest && progress && <ModuleOverview courseId={course.id} learnerId={learner.id} title={course.title} description={course.description} learnerName={learner.name} progress={progress} planReason={plan?.reason} quizStarted={quizStarted} onBack={showHome} onOpenLesson={() => setScreen("learn")} onResumeQuiz={() => setScreen("quiz")} onOpenResult={() => { if (progress?.lastResult) { setResult(progress.lastResult); setScreen(progress.lastResult.reflectionDone === false ? "reflect" : "result"); } }} />}
       {screen === "learn" && lesson && courseId === "dp900" && lesson.day === 1 && <Dp900DayOne lesson={lesson} answered={answered} onBack={() => setScreen("overview")} onQuiz={() => setScreen("quiz")} />}
       {screen === "learn" && lesson && !(courseId === "dp900" && lesson.day === 1) && <><button className="back-button" onClick={() => setScreen("overview")}><ChevronLeft size={17} /> ภาพรวมวันนี้</button><div className="lesson-header"><span className="eyebrow">{course?.title} · DAY {lesson.day}</span><h1>{lesson.title}</h1><p>{lesson.subtitle}</p></div><div className="lesson-tabs"><button className="selected">1. เนื้อหา</button><button onClick={() => setScreen("quiz")}>2. แบบทดสอบ <span>{answered}/{lesson.questions.length}</span></button></div><div className="study-panel"><div className="study-note"><BookOpen size={20} /><p>{lesson.intro}</p></div><div className="lesson-notes">{plan?.reviewNotes && plan.reviewNotes.length > 0 && <div className="review-notes"><span className="eyebrow">ทวนจากผลครั้งก่อน</span>{plan.reviewNotes.map((item, index) => <p key={index}><strong>{item.topic}:</strong> {item.note}</p>)}</div>}{lesson.notes.map((note, index) => <div className="lesson-note" key={index}><span>{String(index + 1).padStart(2, "0")}</span><p>{note}</p></div>)}</div><div className="study-actions"><a className="secondary-button" href={lesson.sourceUrl} target="_blank" rel="noreferrer"><FileText size={17} /> เปิดแหล่งอ้างอิง</a>{lesson.audioUrl && <a className="secondary-button" href={lesson.audioUrl} target="_blank" rel="noreferrer"><Headphones size={17} /> เปิดไฟล์เสียง</a>}<button className="primary-button" onClick={() => setScreen("quiz")}>ไปทำแบบทดสอบ</button></div></div></>}
 
