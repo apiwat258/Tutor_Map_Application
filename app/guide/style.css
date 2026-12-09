@@ -81,6 +81,16 @@
   line-height: 1.7;
 }
 
+.guide-related {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-top: 8px;
+  color: #086d65;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
 .guide-index {
   margin-bottom: 30px;
   border: 1px solid #cfe4dc;

@@ -38,6 +38,7 @@ export default function GuidePage() {
       <div className="guide-intro">
         <h1>คู่มือการใช้งาน</h1>
         <p>เริ่มเรียน สร้างโมดูล และบอกผู้ช่วยให้จัดแผนได้ในที่เดียว</p>
+        <a className="guide-related" href="/guide/exams">คู่มือแบบทดสอบและการนำเข้า</a>
       </div>
       <details className="guide-index">
         <summary>เลือกหัวข้อที่ต้องการอ่าน <span aria-hidden="true">+</span></summary>
