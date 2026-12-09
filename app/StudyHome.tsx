@@ -135,7 +135,7 @@ export default function StudyHome() {
 
   if (loading) return <main className="study-loading">กำลังเปิดพื้นที่เรียน…</main>;
   if (!learner) return <main className="study-login"><form onSubmit={login}>
-    <span className="study-logo">L</span><h1>เข้าพื้นที่เรียน</h1><p>กรอกรหัสผ่านของคุณ</p>
+    <span className="study-logo">L</span><h1>เข้าพื้นที่เรียน</h1>
     <label htmlFor="study-password">รหัสผ่าน</label>
     <input id="study-password" type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required />
     {error && <p className="study-error" role="alert">{error}</p>}

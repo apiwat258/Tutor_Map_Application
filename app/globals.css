@@ -150,3 +150,5 @@ textarea,input{caret-color:#087f79}
 .dashboard-hero-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px 17px;margin-top:19px}
 .dashboard-hero-links .dashboard-builder-link{margin-top:0}
 .dashboard-guide-link{color:#0b746b;font-weight:800}
+
+.audio-prompt.listening-audio .listening-audio-heading{min-width:180px}.audio-prompt.listening-audio .listening-audio-actions{display:flex;flex-wrap:wrap;gap:10px;flex:0 1 auto}.audio-prompt.listening-audio .listening-audio-status{flex-basis:100%;font-size:.9rem;color:#315d6b}.audio-prompt.listening-audio .listening-audio-error{flex:1 0 100%;padding:12px;border:1px solid #e8b6b8;border-radius:10px;background:#fff3f3}.audio-prompt.listening-audio .listening-audio-error p{font-size:1rem;line-height:1.6;color:#922b36;margin:0 0 12px}.audio-prompt.listening-audio audio{flex:1 1 280px;max-width:100%}

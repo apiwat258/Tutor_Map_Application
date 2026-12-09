@@ -7,6 +7,8 @@ import { normalizeAnswer, type Answer } from "@/lib/assessment";
 import { publicExam, summarizeExam, type CustomExam } from "@/lib/custom-exams";
 import { examAccess, saveExamPass } from "@/lib/study";
 import { pretestComplete } from "@/lib/study-policy";
+import { addMatchingAudio } from "@/lib/exam-media";
+import { reconcileUncertaintyChoices, remapUncertaintyAnswers } from "@/lib/exam-uncertainty";
 
 export const dynamic = "force-dynamic";
 
@@ -15,16 +17,24 @@ const noStore = { "Cache-Control": "no-store" };
 
 type AttemptRow = typeof customExamAttempts.$inferSelect;
 
-async function resumeExam(row: AttemptRow, exam: CustomExam) {
-  if (row.status === "completed" || exam.minutes === 0) return exam;
-  const [current] = await getDb().select({ minutes: customExams.minutes }).from(customExams)
+async function resumeExam(row: AttemptRow, exam: CustomExam, pretest: boolean) {
+  const unchanged = { exam, removedIndices: {} as Record<string, number> };
+  if (row.status === "completed") return unchanged;
+  const [current] = await getDb().select({ minutes: customExams.minutes, description: customExams.description, questionsJson: customExams.questionsJson }).from(customExams)
     .where(and(eq(customExams.id, row.examId), eq(customExams.learnerId, row.learnerId))).limit(1);
-  return current?.minutes === 0 ? { ...exam, minutes: 0, enforceQuestionTime: false } : exam;
+  if (!current) return unchanged;
+  const currentQuestions = parse(current.questionsJson, []);
+  const repaired = pretest && current.minutes === 0
+    ? reconcileUncertaintyChoices(exam, currentQuestions, current.description)
+    : unchanged;
+  const withAudio = addMatchingAudio(repaired.exam, currentQuestions);
+  return { ...repaired, exam: current.minutes === 0 ? { ...withAudio, minutes: 0, enforceQuestionTime: false } : withAudio };
 }
 
-async function attemptPayload(row: AttemptRow, exam: CustomExam) {
+async function attemptPayload(row: AttemptRow, resumed: { exam: CustomExam; removedIndices: Record<string, number> }) {
+  const { exam, removedIndices } = resumed;
   const access = await examAccess(row.examId, row.learnerId);
-  return { id: row.id, examId: row.examId, learnerId: row.learnerId, pretest: access.pretest, revision: row.revision, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : parse(row.answersJson, {}), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
+  return { id: row.id, examId: row.examId, learnerId: row.learnerId, pretest: access.pretest, revision: row.revision, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : remapUncertaintyAnswers(parse(row.answersJson, {}), removedIndices), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
 }
 
 export async function GET(request: Request) {
@@ -34,10 +44,11 @@ export async function GET(request: Request) {
   if (id) {
     const [row] = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
     if (!row || row.learnerId !== await siteLearnerId(request)) return NextResponse.json({ error: "ไม่พบผลสอบ" }, { status: 404 });
-    if (!(await examAccess(row.examId, row.learnerId)).allowed) return NextResponse.json({ error: "เรียนวันก่อนหน้าให้เสร็จก่อน" }, { status: 403 });
+    const access = await examAccess(row.examId, row.learnerId);
+    if (!access.allowed) return NextResponse.json({ error: "เรียนวันก่อนหน้าให้เสร็จก่อน" }, { status: 403 });
     const snapshot = parse<CustomExam | null>(row.examJson, null);
     if (!snapshot) return NextResponse.json({ error: "ข้อมูลรอบสอบไม่ครบ" }, { status: 500 });
-    return NextResponse.json({ attempt: await attemptPayload(row, await resumeExam(row, snapshot)) }, { headers: noStore });
+    return NextResponse.json({ attempt: await attemptPayload(row, await resumeExam(row, snapshot, access.pretest)) }, { headers: noStore });
   }
   const examId = url.searchParams.get("exam") ?? "";
   const [exam] = await getDb().select({ id: customExams.id, learnerId: customExams.learnerId }).from(customExams).where(eq(customExams.id, examId)).limit(1);
@@ -66,12 +77,12 @@ export async function POST(request: Request) {
     const [ongoing] = await db.select().from(customExamAttempts).where(and(eq(customExamAttempts.examId, examId), eq(customExamAttempts.learnerId, row.learnerId), eq(customExamAttempts.status, "in_progress"))).orderBy(desc(customExamAttempts.updatedAt)).limit(1);
     if (ongoing) {
       const snapshot = parse<CustomExam>(ongoing.examJson, exam);
-      return NextResponse.json({ attempt: await attemptPayload(ongoing, await resumeExam(ongoing, snapshot)) }, { headers: noStore });
+      return NextResponse.json({ attempt: await attemptPayload(ongoing, await resumeExam(ongoing, snapshot, access.pretest)) }, { headers: noStore });
     }
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     const [started] = await db.insert(customExamAttempts).values({ id, examId, learnerId: exam.learnerId, examJson: JSON.stringify(exam), answersJson: "{}", elapsedSeconds: 0, questionIndex: 0, status: "in_progress", createdAt: now, updatedAt: now }).returning();
-    return NextResponse.json({ attempt: await attemptPayload(started, exam) }, { headers: noStore });
+    return NextResponse.json({ attempt: await attemptPayload(started, { exam, removedIndices: {} }) }, { headers: noStore });
   }
   const id = typeof body?.id === "string" ? body.id : "";
   const [row] = await db.select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
@@ -83,11 +94,12 @@ export async function POST(request: Request) {
   if (action === "save" || action === "complete") {
     if (row.status === "completed") return NextResponse.json({ error: "รอบนี้ส่งแล้ว กรุณาโหลดข้อมูลล่าสุด", code: "stale" }, { status: 409 });
     if (!Number.isInteger(body?.revision) || body?.revision !== row.revision) return NextResponse.json({ error: "มีการทำต่อจากอีกหน้าหรืออุปกรณ์ กรุณาโหลดข้อมูลล่าสุด", code: "stale" }, { status: 409 });
-    const exam = await resumeExam(row, snapshot);
+    const { exam, removedIndices } = await resumeExam(row, snapshot, access.pretest);
     if (action === "complete" && exam.minutes === 0 && body?.untimed !== true) {
       return NextResponse.json({ error: "ชุดนี้เปลี่ยนเป็นไม่จับเวลาแล้ว รีเฟรชหน้าเพื่อทำต่อ" }, { status: 409 });
     }
-    const raw = body?.answers && typeof body.answers === "object" && !Array.isArray(body.answers) ? body.answers as Record<string, unknown> : {};
+    const incoming = body?.answers && typeof body.answers === "object" && !Array.isArray(body.answers) ? body.answers as Record<string, unknown> : {};
+    const raw = remapUncertaintyAnswers(incoming, removedIndices);
     const answers = Object.fromEntries(exam.questions.map((question) => {
       const answer = normalizeAnswer(question, raw[question.id]);
       if (exam.minutes === 0) answer.timeSeconds = 0;
