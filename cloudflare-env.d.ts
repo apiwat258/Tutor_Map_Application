@@ -1,5 +1,6 @@
 declare namespace Cloudflare {
   interface Env {
+    SITE_MANAGER_EMAIL?: string;
     DB?: D1Database;
     BUCKET?: R2Bucket;
     ACCESS_CODE?: string;

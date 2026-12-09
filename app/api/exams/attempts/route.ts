@@ -5,6 +5,8 @@ import { customExamAttempts, customExams } from "@/db/schema";
 import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { normalizeAnswer, type Answer } from "@/lib/assessment";
 import { publicExam, summarizeExam, type CustomExam } from "@/lib/custom-exams";
+import { examAccess, saveExamPass } from "@/lib/study";
+import { pretestComplete } from "@/lib/study-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +22,9 @@ async function resumeExam(row: AttemptRow, exam: CustomExam) {
   return current?.minutes === 0 ? { ...exam, minutes: 0, enforceQuestionTime: false } : exam;
 }
 
-function attemptPayload(row: AttemptRow, exam: CustomExam) {
-  return { id: row.id, examId: row.examId, learnerId: row.learnerId, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : parse(row.answersJson, {}), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
+async function attemptPayload(row: AttemptRow, exam: CustomExam) {
+  const access = await examAccess(row.examId, row.learnerId);
+  return { id: row.id, examId: row.examId, learnerId: row.learnerId, pretest: access.pretest, revision: row.revision, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : parse(row.answersJson, {}), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
 }
 
 export async function GET(request: Request) {
@@ -31,15 +34,19 @@ export async function GET(request: Request) {
   if (id) {
     const [row] = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
     if (!row || row.learnerId !== await siteLearnerId(request)) return NextResponse.json({ error: "ไม่พบผลสอบ" }, { status: 404 });
+    if (!(await examAccess(row.examId, row.learnerId)).allowed) return NextResponse.json({ error: "เรียนวันก่อนหน้าให้เสร็จก่อน" }, { status: 403 });
     const snapshot = parse<CustomExam | null>(row.examJson, null);
     if (!snapshot) return NextResponse.json({ error: "ข้อมูลรอบสอบไม่ครบ" }, { status: 500 });
-    return NextResponse.json({ attempt: attemptPayload(row, await resumeExam(row, snapshot)) }, { headers: noStore });
+    return NextResponse.json({ attempt: await attemptPayload(row, await resumeExam(row, snapshot)) }, { headers: noStore });
   }
   const examId = url.searchParams.get("exam") ?? "";
   const [exam] = await getDb().select({ id: customExams.id, learnerId: customExams.learnerId }).from(customExams).where(eq(customExams.id, examId)).limit(1);
   if (!exam || exam.learnerId !== await siteLearnerId(request)) return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
-  const rows = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.examId, examId)).orderBy(desc(customExamAttempts.createdAt)).limit(30);
-  return NextResponse.json({ attempts: rows.map((row) => { const result = row.status === "completed" ? parse<{ correct: number; autoTotal: number; total: number; pendingReview: number } | null>(row.resultJson, null) : null; return { id: row.id, status: row.status, elapsedSeconds: row.elapsedSeconds, createdAt: row.createdAt, completedAt: row.completedAt, result: result ? { correct: result.correct, autoTotal: result.autoTotal, total: result.total, pendingReview: result.pendingReview } : null }; }) }, { headers: noStore });
+  if (!(await examAccess(examId, exam.learnerId)).allowed) return NextResponse.json({ error: "เรียนวันก่อนหน้าให้เสร็จก่อน" }, { status: 403 });
+  const requestedOffset = Number(url.searchParams.get("offset")) || 0;
+  const offset = Number.isSafeInteger(requestedOffset) ? Math.max(0, requestedOffset) : 0;
+  const rows = await getDb().select().from(customExamAttempts).where(eq(customExamAttempts.examId, examId)).orderBy(desc(customExamAttempts.createdAt), desc(customExamAttempts.id)).limit(31).offset(offset);
+  return NextResponse.json({ attempts: rows.slice(0, 30).map((row) => { const result = row.status === "completed" ? parse<{ correct: number; autoTotal: number; total: number; pendingReview: number } | null>(row.resultJson, null) : null; return { id: row.id, status: row.status, elapsedSeconds: row.elapsedSeconds, createdAt: row.createdAt, completedAt: row.completedAt, result: result ? { correct: result.correct, autoTotal: result.autoTotal, total: result.total, pendingReview: result.pendingReview } : null }; }), nextOffset: rows.length > 30 ? offset + 30 : null }, { headers: noStore });
 }
 
 export async function POST(request: Request) {
@@ -52,20 +59,30 @@ export async function POST(request: Request) {
     const examId = typeof body?.examId === "string" ? body.examId : "";
     const [row] = await db.select().from(customExams).where(and(eq(customExams.id, examId), eq(customExams.status, "published"))).limit(1);
     if (!row || row.learnerId !== await siteLearnerId(request)) return NextResponse.json({ error: "แบบทดสอบยังไม่พร้อม" }, { status: 404 });
+    const access = await examAccess(examId, row.learnerId);
+    if (!access.allowed) return NextResponse.json({ error: "เรียนวันก่อนหน้าให้เสร็จก่อน" }, { status: 403 });
     const exam: CustomExam = { id: row.id, learnerId: row.learnerId, courseId: row.courseId, title: row.title, description: row.description, minutes: row.minutes, enforceQuestionTime: row.enforceQuestionTime, questions: parse(row.questionsJson, []), status: "published" };
     if (!exam.questions.length) return NextResponse.json({ error: "ยังไม่มีข้อสอบ" }, { status: 400 });
+    const [ongoing] = await db.select().from(customExamAttempts).where(and(eq(customExamAttempts.examId, examId), eq(customExamAttempts.learnerId, row.learnerId), eq(customExamAttempts.status, "in_progress"))).orderBy(desc(customExamAttempts.updatedAt)).limit(1);
+    if (ongoing) {
+      const snapshot = parse<CustomExam>(ongoing.examJson, exam);
+      return NextResponse.json({ attempt: await attemptPayload(ongoing, await resumeExam(ongoing, snapshot)) }, { headers: noStore });
+    }
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     const [started] = await db.insert(customExamAttempts).values({ id, examId, learnerId: exam.learnerId, examJson: JSON.stringify(exam), answersJson: "{}", elapsedSeconds: 0, questionIndex: 0, status: "in_progress", createdAt: now, updatedAt: now }).returning();
-    return NextResponse.json({ attempt: attemptPayload(started, exam) }, { headers: noStore });
+    return NextResponse.json({ attempt: await attemptPayload(started, exam) }, { headers: noStore });
   }
   const id = typeof body?.id === "string" ? body.id : "";
   const [row] = await db.select().from(customExamAttempts).where(eq(customExamAttempts.id, id)).limit(1);
   if (!row || row.learnerId !== await siteLearnerId(request)) return NextResponse.json({ error: "ไม่พบรอบสอบ" }, { status: 404 });
+  const access = await examAccess(row.examId, row.learnerId);
+  if (!access.allowed) return NextResponse.json({ error: "เรียนวันก่อนหน้าให้เสร็จก่อน" }, { status: 403 });
   const snapshot = parse<CustomExam | null>(row.examJson, null);
   if (!snapshot) return NextResponse.json({ error: "ข้อมูลรอบสอบไม่ครบ" }, { status: 500 });
   if (action === "save" || action === "complete") {
-    if (row.status === "completed") return NextResponse.json({ error: "รอบนี้ส่งแล้ว" }, { status: 409 });
+    if (row.status === "completed") return NextResponse.json({ error: "รอบนี้ส่งแล้ว กรุณาโหลดข้อมูลล่าสุด", code: "stale" }, { status: 409 });
+    if (!Number.isInteger(body?.revision) || body?.revision !== row.revision) return NextResponse.json({ error: "มีการทำต่อจากอีกหน้าหรืออุปกรณ์ กรุณาโหลดข้อมูลล่าสุด", code: "stale" }, { status: 409 });
     const exam = await resumeExam(row, snapshot);
     if (action === "complete" && exam.minutes === 0 && body?.untimed !== true) {
       return NextResponse.json({ error: "ชุดนี้เปลี่ยนเป็นไม่จับเวลาแล้ว รีเฟรชหน้าเพื่อทำต่อ" }, { status: 409 });
@@ -79,15 +96,20 @@ export async function POST(request: Request) {
     const elapsedSeconds = Math.max(0, Math.min(exam.minutes * 60, Math.floor(Number(body?.elapsedSeconds) || 0)));
     const questionIndex = Math.max(0, Math.min(exam.questions.length - 1, Math.floor(Number(body?.questionIndex) || 0)));
     const now = new Date().toISOString();
-    const inProgress = and(eq(customExamAttempts.id, id), eq(customExamAttempts.status, "in_progress"));
+    const inProgress = and(eq(customExamAttempts.id, id), eq(customExamAttempts.status, "in_progress"), eq(customExamAttempts.revision, row.revision));
     if (action === "save") {
-      await db.update(customExamAttempts).set({ answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, updatedAt: now }).where(inProgress);
-      return NextResponse.json({ saved: true }, { headers: noStore });
+      const [saved] = await db.update(customExamAttempts).set({ answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, revision: row.revision + 1, updatedAt: now }).where(inProgress).returning({ revision: customExamAttempts.revision });
+      if (!saved) return NextResponse.json({ error: "มีการทำต่อจากอีกหน้าหรืออุปกรณ์ กรุณาโหลดข้อมูลล่าสุด", code: "stale" }, { status: 409 });
+      return NextResponse.json({ saved: true, revision: saved.revision }, { headers: noStore });
+    }
+    if (access.pretest && !pretestComplete(exam.questions, answers)) {
+      return NextResponse.json({ error: "ตอบหรือเลือกไม่มั่นใจ / ไม่รู้ให้ครบทุกข้อ" }, { status: 400 });
     }
     const { result } = summarizeExam(exam, answers, elapsedSeconds);
-    const [completed] = await db.update(customExamAttempts).set({ examJson: JSON.stringify(exam), answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, resultJson: JSON.stringify(result), status: "completed", completedAt: now, updatedAt: now }).where(inProgress).returning({ id: customExamAttempts.id });
-    if (!completed) return NextResponse.json({ error: "รอบนี้ส่งแล้ว" }, { status: 409 });
-    return NextResponse.json({ saved: true, result }, { headers: noStore });
+    const [completed] = await db.update(customExamAttempts).set({ examJson: JSON.stringify(exam), answersJson: JSON.stringify(answers), elapsedSeconds, questionIndex, resultJson: JSON.stringify(result), status: "completed", revision: row.revision + 1, completedAt: now, updatedAt: now }).where(inProgress).returning({ id: customExamAttempts.id, revision: customExamAttempts.revision });
+    if (!completed) return NextResponse.json({ error: "มีการทำต่อจากอีกหน้าหรืออุปกรณ์ กรุณาโหลดข้อมูลล่าสุด", code: "stale" }, { status: 409 });
+    await saveExamPass(row.examId, row.learnerId, row.id, result);
+    return NextResponse.json({ saved: true, result, revision: completed.revision }, { headers: noStore });
   }
   if (row.status !== "completed") return NextResponse.json({ error: "ส่งข้อสอบก่อน" }, { status: 409 });
   const result = parse<ReturnType<typeof summarizeExam>["result"] | null>(row.resultJson, null);
@@ -105,6 +127,8 @@ export async function POST(request: Request) {
     result.pendingReview = result.details.filter((item) => item.correct === null && !item.skipped).length;
   } else return NextResponse.json({ error: "ข้อมูลไม่ถูกต้อง" }, { status: 400 });
   result.weakTopics = [...new Set(result.details.filter((item) => item.skipped || item.guessed || item.correct !== true).map((item) => item.topic))];
-  await db.update(customExamAttempts).set({ resultJson: JSON.stringify(result), updatedAt: new Date().toISOString() }).where(eq(customExamAttempts.id, id));
+  const [updated] = await db.update(customExamAttempts).set({ resultJson: JSON.stringify(result), revision: row.revision + 1, updatedAt: new Date().toISOString() }).where(and(eq(customExamAttempts.id, id), eq(customExamAttempts.revision, row.revision))).returning({ id: customExamAttempts.id });
+  if (!updated) return NextResponse.json({ error: "ผลสอบมีการเปลี่ยนแปลง กรุณาโหลดข้อมูลล่าสุด", code: "stale" }, { status: 409 });
+  await saveExamPass(row.examId, row.learnerId, row.id, result);
   return NextResponse.json({ saved: true, result }, { headers: noStore });
 }

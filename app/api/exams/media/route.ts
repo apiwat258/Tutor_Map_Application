@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { customExams } from "@/db/schema";
+import { customExams, studyExamLinks } from "@/db/schema";
 import { isAuthorized, siteLearnerId } from "@/lib/auth";
+import { examAccess } from "@/lib/study";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,13 @@ const key = (examId: string, questionId: string, type: string) => `custom-exams/
 async function validExam(request: Request, id: string, writable = false) {
   if (!safeId(id)) return false;
   const [row] = await getDb().select({ id: customExams.id, learnerId: customExams.learnerId, status: customExams.status }).from(customExams).where(eq(customExams.id, id)).limit(1);
-  return Boolean(row && row.learnerId === await siteLearnerId(request) && (!writable || row.status !== "archived"));
+  if (!row || row.learnerId !== await siteLearnerId(request) || (writable && row.status === "archived")) return false;
+  if (!(await examAccess(id, row.learnerId)).allowed) return false;
+  if (writable) {
+    const [assignment] = await getDb().select({ examId: studyExamLinks.examId }).from(studyExamLinks).where(eq(studyExamLinks.examId, id)).limit(1);
+    if (assignment) return false;
+  }
+  return true;
 }
 
 export async function GET(request: Request) {

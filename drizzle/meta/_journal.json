@@ -36,6 +36,20 @@
       "when": 1796288775103,
       "tag": "0004_illegal_forge",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796784145595,
+      "tag": "0005_study_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796785502084,
+      "tag": "0006_attempt_revision",
+      "breakpoints": true
     }
   ]
 }

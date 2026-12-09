@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
 
 export const attempts = sqliteTable("attempts", {
   id: text("id").primaryKey(),
@@ -66,4 +67,47 @@ export const customExamAttempts = sqliteTable("custom_exam_attempts", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
   completedAt: text("completed_at"),
+  revision: integer("revision").notNull().default(0),
+});
+
+export const studyModules = sqliteTable("study_modules", {
+  id: text("id").primaryKey(),
+  learnerId: text("learner_id").notNull(),
+  title: text("title").notNull(),
+  goal: text("goal").notNull().default(""),
+  targetDate: text("target_date"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const studyDays = sqliteTable("study_days", {
+  id: text("id").primaryKey(),
+  moduleId: text("module_id").notNull(),
+  position: integer("position").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  scheduledOn: text("scheduled_on"),
+  linksJson: text("links_json").notNull().default("[]"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [uniqueIndex("study_days_position").on(table.moduleId, table.position)]);
+
+export const studyExamLinks = sqliteTable("study_exam_links", {
+  examId: text("exam_id").primaryKey(),
+  moduleId: text("module_id").notNull(),
+  dayId: text("day_id"),
+  passPercent: integer("pass_percent"),
+}, (table) => [uniqueIndex("study_one_pretest").on(table.moduleId).where(sql`${table.dayId} IS NULL`)]);
+
+export const studyDayReadings = sqliteTable("study_day_readings", {
+  dayId: text("day_id").primaryKey(),
+  learnerId: text("learner_id").notNull(),
+  completedAt: text("completed_at").notNull(),
+});
+
+export const studyExamPasses = sqliteTable("study_exam_passes", {
+  examId: text("exam_id").primaryKey(),
+  learnerId: text("learner_id").notNull(),
+  attemptId: text("attempt_id").notNull(),
+  passedAt: text("passed_at").notNull(),
 });
