@@ -29,9 +29,11 @@ export async function GET(request: Request) {
   const examId = url.searchParams.get("exam") ?? "";
   const questionId = url.searchParams.get("question") ?? "";
   const type = url.searchParams.get("type") ?? "";
+  const digest = url.searchParams.get("sha256");
   if (!safeId(questionId) || !["image", "audio"].includes(type) || !(await validExam(request, examId))) return new Response("Not found", { status: 404 });
+  if (digest && (type !== "audio" || !/^[a-f0-9]{64}$/.test(digest))) return new Response("Not found", { status: 404 });
   if (!env.BUCKET) return new Response("Storage unavailable", { status: 503 });
-  const object = await env.BUCKET.get(key(examId, questionId, type));
+  const object = await env.BUCKET.get(`${key(examId, questionId, type)}${digest ? `/${digest}` : ""}`);
   if (!object) return new Response("Not found", { status: 404 });
   return new Response(object.body, { headers: { "Content-Type": object.httpMetadata?.contentType ?? "application/octet-stream", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
 }

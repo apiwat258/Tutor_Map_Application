@@ -1,9 +1,11 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { customExamAttempts, customExams, learningChapters, learningExamLinks, learningLessonProgress, learningLessons, studyExamLinks, studyModules } from "@/db/schema";
 import { publishErrors, sanitizeExam } from "@/lib/custom-exams";
 import { optionalStudyDate } from "@/lib/study-validation";
+import { audioDigest, decodeExamMp3, MAX_EXAM_AUDIO_BYTES } from "@/lib/exam-audio";
 
 const learner = z.enum(["mark", "sister"]);
 const id = z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9_-]+$/);
@@ -23,8 +25,9 @@ export function structuredToolDefinitions(questionSchema: object) {
   return [
     { name: "get_learning_rules", description: "Read mandatory learning structure and authoring rules before adding lessons. Do not fabricate sources or claim missing work is ready.", inputSchema: { type: "object", properties: {} } },
     { name: "save_chapter", description: "Create or update a structured chapter. In a legacy module it follows all existing days; old content and progress are preserved. Use stable IDs and positions.", inputSchema: { type: "object", properties: { learnerId: learnerProperty, moduleId: idProperty, id: idProperty, position: { type: "integer" }, title: { type: "string" }, description: { type: "string" }, goal: { type: "string" } }, required: ["learnerId", "moduleId", "id", "position", "title", "goal"] } },
-    { name: "save_sublesson", description: "Create or update a sublesson with user-provided HTTPS resources and practice instructions. Missing sections remain pending. Learners confirm practice completion themselves.", inputSchema: { type: "object", properties: { learnerId: learnerProperty, moduleId: idProperty, chapterId: idProperty, id: idProperty, position: { type: "integer" }, title: { type: "string" }, goal: { type: "string" }, resources: { type: "array", items: { type: "object", properties: { title: { type: "string" }, url: { type: "string" } }, required: ["title", "url"] } }, practice: { type: "string" }, scheduledOn: { type: ["string", "null"] } }, required: ["learnerId", "moduleId", "chapterId", "id", "position", "title", "goal"] } },
+    { name: "save_sublesson", description: "Create or update a sublesson with real HTTPS resources supplied by the user or created at their request, and practice instructions. Missing sections remain pending. Learners confirm practice completion themselves.", inputSchema: { type: "object", properties: { learnerId: learnerProperty, moduleId: idProperty, chapterId: idProperty, id: idProperty, position: { type: "integer" }, title: { type: "string" }, goal: { type: "string" }, resources: { type: "array", items: { type: "object", properties: { title: { type: "string" }, url: { type: "string" } }, required: ["title", "url"] } }, practice: { type: "string" }, scheduledOn: { type: ["string", "null"] } }, required: ["learnerId", "moduleId", "chapterId", "id", "position", "title", "goal"] } },
     { name: "save_chapter_exam", description: "Create or update a structured assessment. lessonId identifies a sublesson quiz; null means the chapter final, which must be timed and have a 1–100 passPercent. Supply stable question IDs; preserve existing questions when editing. Do not reveal keys before an independent attempt.", inputSchema: { type: "object", properties: { learnerId: learnerProperty, moduleId: idProperty, chapterId: idProperty, lessonId: { type: ["string", "null"] }, id: idProperty, passPercent: { type: ["integer", "null"] }, exam: { type: "object", properties: { title: { type: "string" }, description: { type: "string" }, minutes: { type: "integer" }, enforceQuestionTime: { type: "boolean" }, questions: { type: "array", items: questionSchema } }, required: ["title", "minutes", "questions"] } }, required: ["learnerId", "moduleId", "chapterId", "lessonId", "id", "exam"] } },
+    { name: "upload_exam_audio", description: "Upload a verified MP3 (up to 3 MB) for a learner's exam question before saving the exam. Pass the raw file as base64; returns an immutable audioUrl for the question. Does not change an exam or existing attempts.", inputSchema: { type: "object", properties: { learnerId: learnerProperty, moduleId: idProperty, examId: idProperty, questionId: idProperty, audioBase64: { type: "string", description: "Base64-encoded MP3 bytes without a data URL prefix." } }, required: ["learnerId", "moduleId", "examId", "questionId", "audioBase64"] } },
   ];
 }
 
@@ -56,10 +59,23 @@ export async function hasStructuredProgress(moduleId: string, learnerId: string)
 export async function runStructuredTool(name: string, raw: unknown): Promise<unknown> {
   if (name === "get_learning_rules") return {
     structure: "module → chapters → sublessons (resources, practice, quiz) → timed chapter final",
-    rules: ["Create only what the user requested. Use real user-provided sources; missing parts remain pending.", "Pretest is optional, untimed, no passing score, and requires every answer or uncertainty mark.", "Unlock sublessons in order after content, self-confirmed practice, and quiz; unlock the next chapter after its timed final meets the pass score.", "Practice is self-confirmed, not automatically assessed by AI.", "Use stable IDs and preserve existing results and active attempts. Do not reveal answer keys before independent attempts.", "Legacy days are preserved; newly added chapters in a legacy module follow all existing days and do not convert them."],
-    tools: ["save_module", "save_chapter", "save_sublesson", "save_chapter_exam", "save_exam for optional pretest", "get_module"],
+    rules: ["Create only what the user requested. Use real resources supplied by the user or created at their request; missing parts remain pending.", "Pretest is optional, untimed, no passing score, and requires every answer or uncertainty mark.", "Unlock sublessons in order after content, self-confirmed practice, and quiz; unlock the next chapter after its timed final meets the pass score.", "Practice is self-confirmed, not automatically assessed by AI.", "Use stable IDs and preserve existing results and active attempts. Do not reveal answer keys before independent attempts.", "Legacy days are preserved; newly added chapters in a legacy module follow all existing days and do not convert them.", "For new synthesized listening audio, use the Learning plugin's standard generator and upload_exam_audio; verify the file and do not overwrite old recordings."],
+    tools: ["save_module", "save_chapter", "save_sublesson", "save_chapter_exam", "save_exam for optional pretest", "upload_exam_audio", "get_module"],
   };
   const db = getDb();
+  if (name === "upload_exam_audio") {
+    const args = z.object({ ...target, examId: id, questionId: id, audioBase64: z.string().max(Math.ceil(MAX_EXAM_AUDIO_BYTES / 3) * 4) }).parse(raw);
+    await structuredModule(args.moduleId, args.learnerId);
+    const [exam] = await db.select({ learnerId: customExams.learnerId, courseId: customExams.courseId, status: customExams.status }).from(customExams).where(eq(customExams.id, args.examId)).limit(1);
+    if (exam && (exam.learnerId !== args.learnerId || exam.courseId !== args.moduleId || exam.status === "archived")) throw new Error("ไม่พบแบบทดสอบของผู้เรียนในโมดูลนี้");
+    if (!env.BUCKET) throw new Error("ที่เก็บไฟล์เสียงยังไม่พร้อม");
+    const bytes = decodeExamMp3(args.audioBase64);
+    const digest = await audioDigest(bytes);
+    const objectKey = `custom-exams/${args.examId}/${args.questionId}/audio/${digest}`;
+    await env.BUCKET.put(objectKey, bytes, { httpMetadata: { contentType: "audio/mpeg" } });
+    const query = new URLSearchParams({ exam: args.examId, question: args.questionId, type: "audio", sha256: digest });
+    return { audioUrl: `/api/exams/media?${query}`, bytes: bytes.length, sha256: digest, contentType: "audio/mpeg" };
+  }
   if (name === "save_chapter") {
     const args = chapterInput.parse(raw);
     await structuredModule(args.moduleId, args.learnerId);

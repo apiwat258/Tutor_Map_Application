@@ -166,6 +166,6 @@ export async function runStudyTool(name: string, raw: unknown) {
     if (!removed.length) throw new Error("ไม่พบข้อสอบเดิมที่ผูกแผนไว้");
     return { saved: true };
   }
-  if (["get_learning_rules", "save_chapter", "save_sublesson", "save_chapter_exam"].includes(name)) return runStructuredTool(name, raw);
+  if (["get_learning_rules", "save_chapter", "save_sublesson", "save_chapter_exam", "upload_exam_audio"].includes(name)) return runStructuredTool(name, raw);
   throw new Error("Unknown tool");
 }
