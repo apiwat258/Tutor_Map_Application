@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
@@ -17,7 +16,7 @@ const sections = [
   ["ต้องเตรียมข้อมูลอะไรบ้าง", "ข้อมูลที่ต้องเตรียม"],
   ["ตัวอย่างข้อความที่ส่งให้ผู้ช่วย", "ตัวอย่างข้อความ"],
   ["วิธีเข้าเรียนและทำแบบทดสอบ", "เข้าเรียนและทำข้อสอบ"],
-  ["จัดการโมดูลและข้อสอบด้วยตัวเอง", "จัดการด้วยตัวเอง"],
+  ["สร้างโมดูลด้วยตัวเอง", "สร้างโมดูลด้วยตัวเอง"],
   ["ไฟล์ข้อสอบ-csv-และ-json", "ไฟล์ CSV และ JSON"],
   ["ปัญหาที่พบบ่อย", "ปัญหาที่พบบ่อย"],
   ["ข้อมูลสำหรับผู้ช่วยหรือผู้ดูแลระบบ", "ข้อมูลสำหรับผู้ช่วย"],
@@ -32,8 +31,8 @@ const guide = guideSource
 export default function GuidePage() {
   return <main className="guide-page">
     <header className="guide-topbar">
-      <Link className="guide-brand" href="/"><span className="guide-mark">L</span><strong>Learning Module</strong></Link>
-      <Link className="guide-home" href="/">กลับหน้าเรียน</Link>
+      <a className="guide-brand" href="/"><span className="guide-mark">L</span><strong>Learning Module</strong></a>
+      <a className="guide-home" href="/">กลับหน้าเรียน</a>
     </header>
     <div className="guide-shell">
       <div className="guide-intro">
@@ -55,7 +54,7 @@ export default function GuidePage() {
           }}
         >{guide}</ReactMarkdown>
       </article>
-      <Link className="guide-end-link" href="/">กลับหน้าเรียน</Link>
+      <a className="guide-end-link" href="/">กลับหน้าเรียน</a>
     </div>
   </main>;
 }

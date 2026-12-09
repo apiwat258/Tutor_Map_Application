@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, ExternalLink, FileText, LockKeyhole, LogOut, Plus, Target } from "lucide-react";
 
 type History = { id: string; status: string; percent: number | null; createdAt: string };
@@ -26,7 +25,7 @@ function ExamCard({ exam, onStart, moduleId, busy }: { exam: Exam; onStart: (exa
       <div><h4>{exam.title}</h4><p>{exam.ready ? `${exam.questionCount} ข้อ · ${exam.minutes ? `${exam.minutes} นาที` : "ไม่จับเวลา"}` : "กำลังเตรียมข้อสอบ"}{exam.passPercent !== null && ` · ผ่าน ${exam.passPercent}%`}</p></div>
       {exam.passed && <CheckCircle2 className="study-passed-icon" size={20} aria-label="ผ่านแล้ว" />}
     </div>
-    {latest && <div className="study-score"><span>ล่าสุด {latest.percent === null ? "รอตรวจ" : `${latest.percent}%`}</span>{scores.length > 0 && <span>ดีที่สุด {Math.max(...scores)}%</span>}<Link href={`/exams?attempt=${encodeURIComponent(latest.id)}&module=${encodeURIComponent(moduleId)}`}>ดูผล</Link></div>}
+    {latest && <div className="study-score"><span>ล่าสุด {latest.percent === null ? "รอตรวจ" : `${latest.percent}%`}</span>{scores.length > 0 && <span>ดีที่สุด {Math.max(...scores)}%</span>}<a href={`/exams?attempt=${encodeURIComponent(latest.id)}&module=${encodeURIComponent(moduleId)}`}>ดูผล</a></div>}
     <button className="study-exam-button" type="button" disabled={!exam.ready || busy} onClick={() => onStart(exam)}>
       {current ? "ทำต่อ" : finished.length ? "ทำอีกครั้ง" : "เริ่มทำ"} <ArrowRight size={17} />
     </button>
@@ -141,7 +140,7 @@ export default function StudyHome() {
     <input id="study-password" type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required />
     {error && <p className="study-error" role="alert">{error}</p>}
     <button className="study-primary" disabled={busy}>{busy ? "กำลังเข้า…" : "เข้าเรียน"}</button>
-    <Link className="study-login-help" href="/guide">คู่มือการใช้งาน</Link>
+    <a className="study-login-help" href="/guide">คู่มือการใช้งาน</a>
   </form></main>;
 
   return <div className="study-app">
@@ -152,8 +151,7 @@ export default function StudyHome() {
         <div className="study-heading"><div><p>สวัสดี {learner === "mark" ? "มาร์ค" : "พี่สาว"}</p><h1>โมดูลของฉัน</h1></div><button className="study-add" type="button" onClick={() => setCreating(!creating)} aria-expanded={creating}><Plus size={19} /> สร้างโมดูล</button></div>
         {creating && <form className="study-create" onSubmit={createModule}><h2>สร้างโมดูล</h2><label>ชื่อโมดูล<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required placeholder="เช่น HSK 4" /></label><label>เป้าหมาย <span>ถ้ามี</span><textarea value={goal} onChange={(event) => setGoal(event.target.value)} maxLength={500} rows={2} /></label><label>วันเป้าหมาย <span>ถ้ามี</span><input type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} /></label><div className="study-form-actions"><button type="button" onClick={() => setCreating(false)}>ยกเลิก</button><button className="study-primary" disabled={busy}>สร้างโมดูล</button></div></form>}
         {modules.length === 0 ? <div className="study-empty"><span><BookOpen size={25} /></span><h2>เริ่มจากโมดูลแรก</h2><p>บอกเป้าหมายในแชตเพื่อให้ช่วยจัดแผน หรือสร้างโมดูลได้ที่นี่</p></div> : <div className="study-module-list">{modules.map((item) => <button className="study-module" type="button" key={item.id} disabled={busy} onClick={() => openModule(item.id)}><span className="study-module-icon"><BookOpen size={21} /></span><span className="study-module-copy"><strong>{item.title}</strong><small>{item.pretestPending ? "เริ่มแบบประเมินก่อนเรียน" : item.nextDay || (item.totalDays ? "เรียนครบแล้ว" : "ยังไม่มีแผนเรียน")}</small><span>{item.targetDate && <><CalendarDays size={14} /> {dateLabel(item.targetDate)} · </>}{item.completedDays}/{item.totalDays} วัน</span></span><ChevronRight size={20} /></button>)}</div>}
-        <Link className="study-library-link" href="/exams"><FileText size={18} /> แบบทดสอบของฉัน <ChevronRight size={18} /></Link>
-        <Link className="study-guide-link" href="/guide"><CircleHelp size={18} /> คู่มือการใช้งาน <ChevronRight size={18} /></Link>
+        <a className="study-guide-link" href="/guide"><CircleHelp size={18} /> คู่มือการใช้งาน <ChevronRight size={18} /></a>
       </> : <>
         <button type="button" className="study-back" onClick={() => { setModule(null); setActiveDay(null); window.history.replaceState({}, "", "/"); void loadModules(); }}><ArrowLeft size={18} /> โมดูลของฉัน</button>
         <div className="study-module-heading"><div className="study-module-label"><Target size={17} /> เป้าหมายการเรียน</div><h1>{module.title}</h1>{module.goal && <p>{module.goal}</p>}{module.targetDate && <span><CalendarDays size={16} /> {dateLabel(module.targetDate)}</span>}</div>
@@ -174,6 +172,5 @@ export default function StudyHome() {
         </>}
       </>}
     </main>
-    <nav className="study-bottom" aria-label="เมนูหลัก"><button type="button" onClick={() => { setModule(null); window.history.replaceState({}, "", "/"); void loadModules(); }}><BookOpen size={20} /><span>โมดูล</span></button><Link href="/exams"><FileText size={20} /><span>แบบทดสอบ</span></Link></nav>
   </div>;
 }
