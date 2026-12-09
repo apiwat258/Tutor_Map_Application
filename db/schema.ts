@@ -76,6 +76,7 @@ export const studyModules = sqliteTable("study_modules", {
   title: text("title").notNull(),
   goal: text("goal").notNull().default(""),
   targetDate: text("target_date"),
+  planType: text("plan_type").notNull().default("legacy"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
@@ -111,3 +112,47 @@ export const studyExamPasses = sqliteTable("study_exam_passes", {
   attemptId: text("attempt_id").notNull(),
   passedAt: text("passed_at").notNull(),
 });
+
+export const learningChapters = sqliteTable("learning_chapters", {
+  id: text("id").primaryKey(),
+  moduleId: text("module_id").notNull(),
+  position: integer("position").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  goal: text("goal").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [uniqueIndex("learning_chapter_position").on(table.moduleId, table.position)]);
+
+export const learningLessons = sqliteTable("learning_lessons", {
+  id: text("id").primaryKey(),
+  chapterId: text("chapter_id").notNull(),
+  position: integer("position").notNull(),
+  title: text("title").notNull(),
+  goal: text("goal").notNull().default(""),
+  resourcesJson: text("resources_json").notNull().default("[]"),
+  practice: text("practice").notNull().default(""),
+  scheduledOn: text("scheduled_on"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [uniqueIndex("learning_lesson_position").on(table.chapterId, table.position)]);
+
+export const learningLessonProgress = sqliteTable("learning_lesson_progress", {
+  lessonId: text("lesson_id").primaryKey(),
+  learnerId: text("learner_id").notNull(),
+  contentDone: integer("content_done", { mode: "boolean" }).notNull().default(false),
+  practiceDone: integer("practice_done", { mode: "boolean" }).notNull().default(false),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const learningExamLinks = sqliteTable("learning_exam_links", {
+  examId: text("exam_id").primaryKey(),
+  moduleId: text("module_id").notNull(),
+  chapterId: text("chapter_id").notNull(),
+  lessonId: text("lesson_id"),
+  kind: text("kind").notNull(),
+  passPercent: integer("pass_percent"),
+}, (table) => [
+  uniqueIndex("learning_lesson_quiz").on(table.lessonId).where(sql`${table.kind} = 'lesson'`),
+  uniqueIndex("learning_chapter_final").on(table.chapterId).where(sql`${table.kind} = 'chapter'`),
+]);

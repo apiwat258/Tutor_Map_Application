@@ -1,7 +1,8 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
-import { customExamAttempts, customExams, studyDayReadings, studyDays, studyExamLinks, studyExamPasses, studyModules } from "@/db/schema";
+import { customExamAttempts, customExams, learningChapters, learningExamLinks, learningLessonProgress, learningLessons, studyDayReadings, studyDays, studyExamLinks, studyExamPasses, studyModules } from "@/db/schema";
 import { parseResult, resultPercent, satisfiesExam, type StudyResult } from "@/lib/study-policy";
+import { buildStructuredRoadmap } from "@/lib/structured-policy";
 export { parseResult, resultPercent, satisfiesExam } from "@/lib/study-policy";
 
 export type StudyLink = { title: string; url: string };
@@ -9,7 +10,9 @@ type Attempt = typeof customExamAttempts.$inferSelect;
 
 export async function saveExamPass(examId: string, learnerId: string, attemptId: string, result: StudyResult) {
   const db = getDb();
-  const [link] = await db.select().from(studyExamLinks).where(eq(studyExamLinks.examId, examId)).limit(1);
+  const [legacy] = await db.select().from(studyExamLinks).where(eq(studyExamLinks.examId, examId)).limit(1);
+  const [structured] = legacy ? [] : await db.select().from(learningExamLinks).where(eq(learningExamLinks.examId, examId)).limit(1);
+  const link = legacy ?? structured;
   if (!link || !satisfiesExam(result, link.passPercent)) return;
   await db.insert(studyExamPasses).values({ examId, learnerId, attemptId, passedAt: new Date().toISOString() }).onConflictDoNothing();
 }
@@ -30,7 +33,7 @@ export async function getStudyModule(moduleId: string, learnerId: string) {
     db.select().from(customExamAttempts).where(eq(customExamAttempts.learnerId, learnerId)).orderBy(desc(customExamAttempts.createdAt)),
     db.select().from(studyExamPasses).where(eq(studyExamPasses.learnerId, learnerId)),
   ]);
-  const examFor = (link: typeof studyExamLinks.$inferSelect) => {
+  const examFor = (link: { examId: string; passPercent: number | null }) => {
     const exam = exams.find((item) => item.id === link.examId);
     if (!exam || exam.status !== "published") return { id: link.examId, title: exam?.title ?? "แบบทดสอบ", ready: false, passed: false, passPercent: link.passPercent, minutes: exam?.minutes ?? 0, questionCount: 0, attempts: [] as { id: string; status: string; percent: number | null; createdAt: string }[] };
     const history = attempts.filter((item) => item.examId === exam.id);
@@ -53,13 +56,46 @@ export async function getStudyModule(moduleId: string, learnerId: string) {
     priorComplete = priorComplete && complete;
     return { id: day.id, position: day.position, title: day.title, description: day.description, scheduledOn: day.scheduledOn, resources, readingDone, exams: dayExams, complete, unlocked, configured };
   });
-  return { ...module, pretest, days: roadmap };
+  const [chapters, structuredLinks, progress] = await Promise.all([
+    db.select().from(learningChapters).where(eq(learningChapters.moduleId, moduleId)).orderBy(asc(learningChapters.position)),
+    db.select().from(learningExamLinks).where(eq(learningExamLinks.moduleId, moduleId)),
+    db.select().from(learningLessonProgress).where(eq(learningLessonProgress.learnerId, learnerId)),
+  ]);
+  const lessons = chapters.length
+    ? await db.select().from(learningLessons).where(inArray(learningLessons.chapterId, chapters.map((chapter) => chapter.id))).orderBy(asc(learningLessons.position))
+    : [];
+  const structured = buildStructuredRoadmap(chapters.map((chapter) => {
+    const finalLink = structuredLinks.find((item) => item.chapterId === chapter.id && item.kind === "chapter");
+    return {
+      id: chapter.id, position: chapter.position, title: chapter.title, description: chapter.description, goal: chapter.goal,
+      finalExam: finalLink ? examFor(finalLink) : null,
+      lessons: lessons.filter((lesson) => lesson.chapterId === chapter.id).map((lesson) => {
+        let resources: StudyLink[] = [];
+        try { resources = JSON.parse(lesson.resourcesJson) as StudyLink[]; } catch { resources = []; }
+        const saved = progress.find((item) => item.lessonId === lesson.id);
+        const quizLink = structuredLinks.find((item) => item.lessonId === lesson.id && item.kind === "lesson");
+        return { id: lesson.id, position: lesson.position, title: lesson.title, goal: lesson.goal, scheduledOn: lesson.scheduledOn,
+          resources, practice: lesson.practice, contentDone: saved?.contentDone ?? false, practiceDone: saved?.practiceDone ?? false,
+          quiz: quizLink ? examFor(quizLink) : null };
+      }),
+    };
+  }), module.planType === "structured" ? !pretest || pretest.passed : priorComplete);
+  return { ...module, pretest, days: roadmap, chapters: structured };
 }
 
 export async function examAccess(examId: string, learnerId: string) {
   const db = getDb();
   const [link] = await db.select().from(studyExamLinks).where(eq(studyExamLinks.examId, examId)).limit(1);
-  if (!link) return { allowed: true, pretest: false };
+  if (!link) {
+    const [structured] = await db.select().from(learningExamLinks).where(eq(learningExamLinks.examId, examId)).limit(1);
+    if (!structured) return { allowed: true, pretest: false };
+    const module = await getStudyModule(structured.moduleId, learnerId);
+    const chapter = module?.chapters.find((item) => item.id === structured.chapterId);
+    if (!chapter) return { allowed: false, pretest: false };
+    if (structured.kind === "chapter") return { allowed: chapter.finalUnlocked, pretest: false };
+    const lesson = chapter.lessons.find((item) => item.id === structured.lessonId);
+    return { allowed: Boolean(lesson?.quizUnlocked), pretest: false };
+  }
   const module = await getStudyModule(link.moduleId, learnerId);
   if (!module) return { allowed: false, pretest: false };
   if (!link.dayId) return { allowed: true, pretest: true };

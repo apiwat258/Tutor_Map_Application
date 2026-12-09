@@ -2,16 +2,30 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, ExternalLink, FileText, LockKeyhole, LogOut, Plus, Target } from "lucide-react";
+import { StructuredRoadmap } from "./StructuredRoadmap";
+import type { buildStructuredRoadmap } from "@/lib/structured-policy";
 
 type History = { id: string; status: string; percent: number | null; createdAt: string };
 type Exam = { id: string; title: string; ready: boolean; passed: boolean; passPercent: number | null; minutes: number; questionCount: number; attempts: History[] };
 type Day = { id: string; position: number; title: string; description: string; scheduledOn: string | null; resources: { title: string; url: string }[]; readingDone: boolean; exams: Exam[]; complete: boolean; unlocked: boolean; configured: boolean };
-type ModuleSummary = { id: string; title: string; goal: string; targetDate: string | null; totalDays: number; completedDays: number; pretestPending: boolean; nextDay: string | null };
-type Module = { id: string; title: string; goal: string; targetDate: string | null; pretest: Exam | null; days: Day[] };
+type ModuleSummary = { id: string; title: string; goal: string; targetDate: string | null; planType: string; unitLabel: string; totalDays: number; completedDays: number; pretestPending: boolean; nextDay: string | null };
+type Module = { id: string; title: string; goal: string; targetDate: string | null; planType: string; pretest: Exam | null; days: Day[]; chapters: ReturnType<typeof buildStructuredRoadmap> };
 
 function dateLabel(date: string | null) {
   if (!date) return "";
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Bangkok" });
+}
+
+function examHref(attemptId: string, moduleId: string) {
+  const destination = new URLSearchParams({ attempt: attemptId, module: moduleId });
+  if (typeof window !== "undefined") {
+    const current = new URLSearchParams(window.location.search);
+    for (const name of ["chapter", "lesson"]) {
+      const value = current.get(name);
+      if (value) destination.set(name, value);
+    }
+  }
+  return `/exams?${destination}`;
 }
 
 function ExamCard({ exam, onStart, moduleId, busy }: { exam: Exam; onStart: (exam: Exam) => void; moduleId: string; busy: boolean }) {
@@ -25,7 +39,7 @@ function ExamCard({ exam, onStart, moduleId, busy }: { exam: Exam; onStart: (exa
       <div><h4>{exam.title}</h4><p>{exam.ready ? `${exam.questionCount} ข้อ · ${exam.minutes ? `${exam.minutes} นาที` : "ไม่จับเวลา"}` : "กำลังเตรียมข้อสอบ"}{exam.passPercent !== null && ` · ผ่าน ${exam.passPercent}%`}</p></div>
       {exam.passed && <CheckCircle2 className="study-passed-icon" size={20} aria-label="ผ่านแล้ว" />}
     </div>
-    {latest && <div className="study-score"><span>ล่าสุด {latest.percent === null ? "รอตรวจ" : `${latest.percent}%`}</span>{scores.length > 0 && <span>ดีที่สุด {Math.max(...scores)}%</span>}<a href={`/exams?attempt=${encodeURIComponent(latest.id)}&module=${encodeURIComponent(moduleId)}`}>ดูผล</a></div>}
+    {latest && <div className="study-score"><span>ล่าสุด {latest.percent === null ? "รอตรวจ" : `${latest.percent}%`}</span>{scores.length > 0 && <span>ดีที่สุด {Math.max(...scores)}%</span>}<a href={examHref(latest.id, moduleId)}>ดูผล</a></div>}
     <button className="study-exam-button" type="button" disabled={!exam.ready || busy} onClick={() => onStart(exam)}>
       {current ? "ทำต่อ" : finished.length ? "ทำอีกครั้ง" : "เริ่มทำ"} <ArrowRight size={17} />
     </button>
@@ -39,6 +53,7 @@ export default function StudyHome() {
   const [modules, setModules] = useState<ModuleSummary[]>([]);
   const [module, setModule] = useState<Module | null>(null);
   const [activeDay, setActiveDay] = useState<string | null>(null);
+  const [structuredNested, setStructuredNested] = useState(false);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [goal, setGoal] = useState("");
@@ -76,6 +91,22 @@ export default function StudyHome() {
     void init();
   }, [loadModule, loadModules]);
 
+  useEffect(() => {
+    if (!learner) return;
+    const onPop = () => {
+      const id = new URLSearchParams(window.location.search).get("module");
+      if (!id) {
+        setModule(null); setActiveDay(null); setStructuredNested(false);
+        void loadModules().catch((reason) => setError(reason instanceof Error ? reason.message : "โหลดโมดูลไม่ได้"));
+      } else if (id !== module?.id) {
+        setStructuredNested(false);
+        void loadModule(id).catch((reason) => setError(reason instanceof Error ? reason.message : "เปิดโมดูลไม่ได้"));
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [learner, module?.id, loadModule, loadModules]);
+
   async function login(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     try {
@@ -90,11 +121,11 @@ export default function StudyHome() {
   }
   async function logout() {
     await fetch("/api/access", { method: "DELETE" });
-    setLearner(null); setModule(null); setModules([]); window.history.replaceState({}, "", "/");
+    setLearner(null); setModule(null); setModules([]); setStructuredNested(false); window.history.replaceState({}, "", "/");
   }
   async function openModule(id: string) {
     setBusy(true); setError("");
-    try { await loadModule(id); window.history.replaceState({}, "", `/?module=${encodeURIComponent(id)}`); window.scrollTo(0, 0); }
+    try { setStructuredNested(false); await loadModule(id); window.history.pushState({}, "", `/?module=${encodeURIComponent(id)}`); window.scrollTo(0, 0); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "เปิดโมดูลไม่ได้"); }
     finally { setBusy(false); }
   }
@@ -104,8 +135,8 @@ export default function StudyHome() {
       const response = await fetch("/api/study", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "create", title, goal, targetDate: targetDate || null }) });
       const data = await response.json() as { id?: string; error?: string };
       if (!response.ok || !data.id) throw new Error(data.error ?? "สร้างโมดูลไม่ได้");
-      setCreating(false); setTitle(""); setGoal(""); setTargetDate(""); await loadModules(); await loadModule(data.id);
-      window.history.replaceState({}, "", `/?module=${encodeURIComponent(data.id)}`);
+      setCreating(false); setTitle(""); setGoal(""); setTargetDate(""); setStructuredNested(false); await loadModules(); await loadModule(data.id);
+      window.history.pushState({}, "", `/?module=${encodeURIComponent(data.id)}`);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "สร้างโมดูลไม่ได้"); }
     finally { setBusy(false); }
   }
@@ -120,16 +151,27 @@ export default function StudyHome() {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "บันทึกไม่ได้"); }
     finally { setBusy(false); }
   }
+  async function finishStructured(action: "finishContent" | "finishPractice", lessonId: string) {
+    if (!module) return;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/study", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, moduleId: module.id, lessonId }) });
+      const data = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? "บันทึกไม่ได้");
+      await loadModule(module.id);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "บันทึกไม่ได้"); }
+    finally { setBusy(false); }
+  }
   async function startExam(exam: Exam) {
     if (!module) return;
     const ongoing = exam.attempts.find((attempt) => attempt.status === "in_progress");
-    if (ongoing) { window.location.assign(`/exams?attempt=${encodeURIComponent(ongoing.id)}&module=${encodeURIComponent(module.id)}`); return; }
+    if (ongoing) { window.location.assign(examHref(ongoing.id, module.id)); return; }
     setBusy(true); setError("");
     try {
       const response = await fetch("/api/exams/attempts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start", examId: exam.id }) });
       const data = await response.json() as { attempt?: { id: string }; error?: string };
       if (!response.ok || !data.attempt) throw new Error(data.error ?? "เปิดข้อสอบไม่ได้");
-      window.location.assign(`/exams?attempt=${encodeURIComponent(data.attempt.id)}&module=${encodeURIComponent(module.id)}`);
+      window.location.assign(examHref(data.attempt.id, module.id));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "เปิดข้อสอบไม่ได้"); setBusy(false); }
   }
 
@@ -144,19 +186,21 @@ export default function StudyHome() {
   </form></main>;
 
   return <div className="study-app">
-    <header className="study-topbar"><button type="button" className="study-brand" onClick={() => { setModule(null); setActiveDay(null); window.history.replaceState({}, "", "/"); void loadModules(); }}><span className="study-logo">L</span><strong>Learning Module</strong></button><div><span className="study-person">{learner === "mark" ? "มาร์ค" : "พี่สาว"}</span><button type="button" className="study-icon-button" aria-label="ออกจากระบบ" onClick={logout}><LogOut size={20} /></button></div></header>
+    <header className="study-topbar"><button type="button" className="study-brand" onClick={() => { setModule(null); setActiveDay(null); setStructuredNested(false); window.history.pushState({}, "", "/"); void loadModules(); }}><span className="study-logo">L</span><strong>Learning Module</strong></button><div><span className="study-person">{learner === "mark" ? "มาร์ค" : "พี่สาว"}</span><button type="button" className="study-icon-button" aria-label="ออกจากระบบ" onClick={logout}><LogOut size={20} /></button></div></header>
     <main className="study-main">
       {error && <p className="study-error" role="alert">{error}</p>}
       {!module ? <>
         <div className="study-heading"><div><p>สวัสดี {learner === "mark" ? "มาร์ค" : "พี่สาว"}</p><h1>โมดูลของฉัน</h1></div><button className="study-add" type="button" onClick={() => setCreating(!creating)} aria-expanded={creating}><Plus size={19} /> สร้างโมดูล</button></div>
         {creating && <form className="study-create" onSubmit={createModule}><h2>สร้างโมดูล</h2><label>ชื่อโมดูล<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} required placeholder="เช่น HSK 4" /></label><label>เป้าหมาย <span>ถ้ามี</span><textarea value={goal} onChange={(event) => setGoal(event.target.value)} maxLength={500} rows={2} /></label><label>วันเป้าหมาย <span>ถ้ามี</span><input type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} /></label><div className="study-form-actions"><button type="button" onClick={() => setCreating(false)}>ยกเลิก</button><button className="study-primary" disabled={busy}>สร้างโมดูล</button></div></form>}
-        {modules.length === 0 ? <div className="study-empty"><span><BookOpen size={25} /></span><h2>เริ่มจากโมดูลแรก</h2><p>บอกเป้าหมายในแชตเพื่อให้ช่วยจัดแผน หรือสร้างโมดูลได้ที่นี่</p></div> : <div className="study-module-list">{modules.map((item) => <button className="study-module" type="button" key={item.id} disabled={busy} onClick={() => openModule(item.id)}><span className="study-module-icon"><BookOpen size={21} /></span><span className="study-module-copy"><strong>{item.title}</strong><small>{item.pretestPending ? "เริ่มแบบประเมินก่อนเรียน" : item.nextDay || (item.totalDays ? "เรียนครบแล้ว" : "ยังไม่มีแผนเรียน")}</small><span>{item.targetDate && <><CalendarDays size={14} /> {dateLabel(item.targetDate)} · </>}{item.completedDays}/{item.totalDays} วัน</span></span><ChevronRight size={20} /></button>)}</div>}
+        {modules.length === 0 ? <div className="study-empty"><span><BookOpen size={25} /></span><h2>เริ่มจากโมดูลแรก</h2><p>บอกเป้าหมายในแชตเพื่อให้ช่วยจัดแผน หรือสร้างโมดูลได้ที่นี่</p></div> : <div className="study-module-list">{modules.map((item) => <button className="study-module" type="button" key={item.id} disabled={busy} onClick={() => openModule(item.id)}><span className="study-module-icon"><BookOpen size={21} /></span><span className="study-module-copy"><strong>{item.title}</strong><small>{item.pretestPending ? "เริ่มแบบประเมินก่อนเรียน" : item.nextDay || (item.totalDays ? "เรียนครบแล้ว" : "ยังไม่มีแผนเรียน")}</small><span>{item.targetDate && <><CalendarDays size={14} /> {dateLabel(item.targetDate)} · </>}{item.completedDays}/{item.totalDays} {item.unitLabel}</span></span><ChevronRight size={20} /></button>)}</div>}
         <a className="study-guide-link" href="/guide"><CircleHelp size={18} /> คู่มือการใช้งาน <ChevronRight size={18} /></a>
       </> : <>
-        <button type="button" className="study-back" onClick={() => { setModule(null); setActiveDay(null); window.history.replaceState({}, "", "/"); void loadModules(); }}><ArrowLeft size={18} /> โมดูลของฉัน</button>
-        <div className="study-module-heading"><div className="study-module-label"><Target size={17} /> เป้าหมายการเรียน</div><h1>{module.title}</h1>{module.goal && <p>{module.goal}</p>}{module.targetDate && <span><CalendarDays size={16} /> {dateLabel(module.targetDate)}</span>}</div>
+        {!structuredNested && <><button type="button" className="study-back" onClick={() => { setModule(null); setActiveDay(null); window.history.pushState({}, "", "/"); void loadModules(); }}><ArrowLeft size={18} /> โมดูลของฉัน</button>
+        <div className="study-module-heading"><div className="study-module-label"><Target size={17} /> เป้าหมายการเรียน</div><h1>{module.title}</h1>{module.goal && <p>{module.goal}</p>}{module.targetDate && <span><CalendarDays size={16} /> {dateLabel(module.targetDate)}</span>}</div></>}
         {module.pretest && !module.pretest.passed ? <section className="study-pretest"><div className="study-section-heading"><div><h2>แบบประเมินก่อนเรียน</h2><p>ทำให้ครบเพื่อเปิดแผนเรียน</p></div><LockKeyhole size={20} /></div><ExamCard exam={module.pretest} onStart={startExam} moduleId={module.id} busy={busy} /></section> : <>
-          {module.pretest && <details className="study-completed-pretest"><summary><CheckCircle2 size={18} /> แบบประเมินก่อนเรียน <span>เสร็จแล้ว</span><ChevronDown size={18} /></summary><ExamCard exam={module.pretest} onStart={startExam} moduleId={module.id} busy={busy} /></details>}
+          {module.pretest && !structuredNested && <details className="study-completed-pretest"><summary><CheckCircle2 size={18} /> แบบประเมินก่อนเรียน <span>เสร็จแล้ว</span><ChevronDown size={18} /></summary><ExamCard exam={module.pretest} onStart={startExam} moduleId={module.id} busy={busy} /></details>}
+          {module.planType === "structured" ? <StructuredRoadmap key={module.id} moduleId={module.id} chapters={module.chapters} busy={busy} onProgress={finishStructured} onNestedChange={setStructuredNested} renderExam={(exam) => <ExamCard exam={exam} onStart={startExam} moduleId={module.id} busy={busy} />} /> : <>
+          {!structuredNested && <>
           <div className="study-section-heading roadmap-heading"><div><h2>แผนการเรียน</h2><p>{module.days.filter((day) => day.complete).length} จาก {module.days.length} วัน</p></div><BookOpen size={20} /></div>
           {module.days.length === 0 ? <div className="study-empty small"><h2>ยังไม่มีแผนเรียน</h2><p>บอกเป้าหมายในแชตเพื่อให้ช่วยจัดแผน</p></div> : <div className="study-roadmap">{module.days.map((day) => <section key={day.id} className={`study-day ${!day.unlocked ? "locked" : ""} ${day.id === activeDay ? "expanded" : ""}`}>
             <button type="button" className="study-day-head" disabled={!day.unlocked} onClick={() => setActiveDay(activeDay === day.id ? null : day.id)} aria-expanded={day.id === activeDay}>
@@ -169,6 +213,9 @@ export default function StudyHome() {
               {!day.configured && <p className="study-muted">ยังไม่มีเนื้อหาสำหรับวันนี้</p>}
             </div>}
           </section>)}</div>}
+          </>}
+          {module.chapters.length > 0 && <div className="learning-legacy-extension"><StructuredRoadmap key={module.id} moduleId={module.id} heading="บทเรียนเพิ่มเติม" chapters={module.chapters} busy={busy} onProgress={finishStructured} onNestedChange={setStructuredNested} renderExam={(exam) => <ExamCard exam={exam} onStart={startExam} moduleId={module.id} busy={busy} />} /></div>}
+          </>}
         </>}
       </>}
     </main>

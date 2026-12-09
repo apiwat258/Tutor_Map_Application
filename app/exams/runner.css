@@ -113,6 +113,11 @@
   line-height: 1.5;
 }
 
+.exam-runner .runner-answer-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
+.exam-runner .runner-timeout { margin-top: 16px; padding: 14px; border-radius: 10px; background: #edf6f2; color: #173e42; }
+.exam-runner .runner-timeout p { margin: 0 0 10px; line-height: 1.5; }
+.exam-runner .runner-timeout button { min-height: 44px; width: 100%; }
+
 .exam-runner .question-timing {
   margin-top: 14px;
   padding: 9px 12px;

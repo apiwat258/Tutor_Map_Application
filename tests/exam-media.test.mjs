@@ -22,9 +22,18 @@ test("a recording for changed spoken text or a different ID is never attached", 
   assert.equal(addMatchingAudio(snapshot, [{ ...question, id: "different-id", audioUrl: "/different.mp3" }]), snapshot);
 });
 
-test("existing recordings are preserved", () => {
+test("an improved recording replaces only the audio URL for the same spoken text", () => {
   const existing = { ...snapshot, questions: [{ ...question, audioUrl: "/original.mp3" }] };
-  assert.equal(addMatchingAudio(existing, [{ ...question, audioUrl: "/replacement.mp3" }]), existing);
+  const improved = addMatchingAudio(existing, [{ ...question, audioUrl: "/replacement.mp3" }]);
+  assert.deepEqual(improved.questions[0], { ...existing.questions[0], audioUrl: "/replacement.mp3" });
+  assert.equal(existing.questions[0].audioUrl, "/original.mp3");
+  assert.equal(addMatchingAudio(existing, [{ ...question, audioUrl: "/original.mp3" }]), existing);
+});
+
+test("an existing recording is kept if the live transcript changed or its recording is missing", () => {
+  const existing = { ...snapshot, questions: [{ ...question, audioUrl: "/original.mp3" }] };
+  assert.equal(addMatchingAudio(existing, [{ ...question, audioText: "Changed spoken content", audioUrl: "/replacement.mp3" }]), existing);
+  assert.equal(addMatchingAudio(existing, [question]), existing);
 });
 
 test("missing spoken text is not enough evidence to attach a new recording", () => {

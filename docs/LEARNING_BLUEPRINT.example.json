@@ -38,7 +38,7 @@
             "status": "pending",
             "instructions": "สำรวจข้อมูล CPU และ RAM ของอุปกรณ์ แล้วอธิบายหน้าที่แต่ละส่วน",
             "expectedEvidence": null,
-            "reviewMode": null,
+            "reviewMode": "self_confirmed",
             "completionCriteria": null
           },
           "quiz": {
@@ -61,7 +61,7 @@
             "status": "pending",
             "instructions": "ยกตัวอย่างระบบปฏิบัติการและโปรแกรมที่ใช้งาน พร้อมอธิบายหน้าที่",
             "expectedEvidence": null,
-            "reviewMode": null,
+            "reviewMode": "self_confirmed",
             "completionCriteria": null
           },
           "quiz": {

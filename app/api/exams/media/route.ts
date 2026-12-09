@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { customExams, studyExamLinks } from "@/db/schema";
+import { customExams, learningExamLinks, studyExamLinks } from "@/db/schema";
 import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { examAccess } from "@/lib/study";
 
@@ -17,7 +17,8 @@ async function validExam(request: Request, id: string, writable = false) {
   if (!(await examAccess(id, row.learnerId)).allowed) return false;
   if (writable) {
     const [assignment] = await getDb().select({ examId: studyExamLinks.examId }).from(studyExamLinks).where(eq(studyExamLinks.examId, id)).limit(1);
-    if (assignment) return false;
+    const [structuredAssignment] = assignment ? [] : await getDb().select({ examId: learningExamLinks.examId }).from(learningExamLinks).where(eq(learningExamLinks.examId, id)).limit(1);
+    if (assignment || structuredAssignment) return false;
   }
   return true;
 }

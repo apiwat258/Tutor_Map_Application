@@ -9,6 +9,7 @@ import { examAccess, saveExamPass } from "@/lib/study";
 import { pretestComplete } from "@/lib/study-policy";
 import { addMatchingAudio } from "@/lib/exam-media";
 import { reconcileUncertaintyChoices, remapUncertaintyAnswers } from "@/lib/exam-uncertainty";
+import { answersAtDeadline, examTiming } from "@/lib/exam-timing";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ async function resumeExam(row: AttemptRow, exam: CustomExam, pretest: boolean) {
 async function attemptPayload(row: AttemptRow, resumed: { exam: CustomExam; removedIndices: Record<string, number> }) {
   const { exam, removedIndices } = resumed;
   const access = await examAccess(row.examId, row.learnerId);
-  return { id: row.id, examId: row.examId, learnerId: row.learnerId, pretest: access.pretest, revision: row.revision, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : remapUncertaintyAnswers(parse(row.answersJson, {}), removedIndices), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt };
+  return { id: row.id, examId: row.examId, learnerId: row.learnerId, pretest: access.pretest, revision: row.revision, exam: row.status === "completed" ? exam : publicExam(exam), answers: row.status === "completed" ? null : remapUncertaintyAnswers(parse(row.answersJson, {}), removedIndices), elapsedSeconds: exam.minutes > 0 ? row.elapsedSeconds : 0, questionIndex: row.questionIndex, status: row.status, result: row.status === "completed" ? parse(row.resultJson, null) : null, createdAt: row.createdAt, completedAt: row.completedAt, serverNow: Date.now() };
 }
 
 export async function GET(request: Request) {
@@ -61,6 +62,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const receivedAt = Date.now();
   if (!(await isAuthorized(request))) return NextResponse.json({ error: "ต้องกรอกรหัสก่อน" }, { status: 401 });
   if (request.headers.get("origin") !== new URL(request.url).origin) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
@@ -98,15 +100,20 @@ export async function POST(request: Request) {
     if (action === "complete" && exam.minutes === 0 && body?.untimed !== true) {
       return NextResponse.json({ error: "ชุดนี้เปลี่ยนเป็นไม่จับเวลาแล้ว รีเฟรชหน้าเพื่อทำต่อ" }, { status: 409 });
     }
+    let timing: ReturnType<typeof examTiming>;
+    try { timing = examTiming(exam.minutes, row.createdAt, receivedAt); }
+    catch { return NextResponse.json({ error: "ข้อมูลเวลาเริ่มสอบไม่ถูกต้อง" }, { status: 500 }); }
+    if (action === "save" && timing.expired) return NextResponse.json({ error: "หมดเวลาสอบแล้ว กดส่งคำตอบที่บันทึกไว้ล่าสุด", code: "expired" }, { status: 409 });
     const incoming = body?.answers && typeof body.answers === "object" && !Array.isArray(body.answers) ? body.answers as Record<string, unknown> : {};
-    const raw = remapUncertaintyAnswers(incoming, removedIndices);
+    const lastSaved = parse<Record<string, unknown>>(row.answersJson, {});
+    const raw = remapUncertaintyAnswers(answersAtDeadline(timing.expired, incoming, lastSaved), removedIndices);
     const answers = Object.fromEntries(exam.questions.map((question) => {
       const answer = normalizeAnswer(question, raw[question.id]);
       if (exam.minutes === 0) answer.timeSeconds = 0;
       return [question.id, answer];
     })) as Record<string, Answer>;
-    const elapsedSeconds = Math.max(0, Math.min(exam.minutes * 60, Math.floor(Number(body?.elapsedSeconds) || 0)));
-    const questionIndex = Math.max(0, Math.min(exam.questions.length - 1, Math.floor(Number(body?.questionIndex) || 0)));
+    const elapsedSeconds = timing.elapsedSeconds;
+    const questionIndex = timing.expired ? row.questionIndex : Math.max(0, Math.min(exam.questions.length - 1, Math.floor(Number(body?.questionIndex) || 0)));
     const now = new Date().toISOString();
     const inProgress = and(eq(customExamAttempts.id, id), eq(customExamAttempts.status, "in_progress"), eq(customExamAttempts.revision, row.revision));
     if (action === "save") {

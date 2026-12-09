@@ -118,12 +118,12 @@
         "status": { "$ref": "#/$defs/status" },
         "instructions": { "$ref": "#/$defs/nullableText" },
         "expectedEvidence": { "$ref": "#/$defs/nullableText" },
-        "reviewMode": { "enum": ["self_confirmed", "assistant_review", "human_review", null] },
+        "reviewMode": { "enum": ["self_confirmed", null] },
         "completionCriteria": { "$ref": "#/$defs/nullableText" }
       },
       "allOf": [{
         "if": { "properties": { "status": { "const": "ready" } }, "required": ["status"] },
-        "then": { "properties": { "instructions": { "$ref": "#/$defs/text" }, "expectedEvidence": { "$ref": "#/$defs/text" }, "reviewMode": { "enum": ["self_confirmed", "assistant_review", "human_review"] }, "completionCriteria": { "$ref": "#/$defs/text" } } }
+        "then": { "properties": { "instructions": { "$ref": "#/$defs/text" }, "reviewMode": { "const": "self_confirmed" } } }
       }]
     },
     "quiz": {

@@ -13,7 +13,7 @@
 .study-app button, .study-app input, .study-app textarea, .study-login button, .study-login input { font: inherit; }
 .study-app button, .study-login button { cursor: pointer; }
 .study-app button:disabled, .study-login button:disabled { cursor: default; }
-.study-app :focus-visible, .study-login :focus-visible { outline: 3px solid #48a795; outline-offset: 3px; }
+.study-app :focus-visible, .study-login :focus-visible { outline: 3px solid #086e68; outline-offset: 3px; }
 .study-topbar { height: 68px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; background: white; border-bottom: 1px solid var(--edge); }
 .study-topbar > div, .study-brand { display: flex; align-items: center; gap: 12px; }
 .study-brand { padding: 0; border: 0; color: var(--ink); background: none; }

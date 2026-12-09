@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { getDb } from "@/db";
-import { customExams, studyExamLinks, studyModules } from "@/db/schema";
+import { customExams, learningExamLinks, studyExamLinks, studyModules } from "@/db/schema";
 import { isAuthorized, siteLearnerId } from "@/lib/auth";
 import { courses, learners } from "@/lib/catalog";
 import { publishErrors, sanitizeExam, type CustomExam } from "@/lib/custom-exams";
@@ -27,7 +27,8 @@ export async function GET(request: Request) {
     const [row] = await getDb().select().from(customExams).where(eq(customExams.id, id)).limit(1);
     if (!row || row.learnerId !== await siteLearnerId(request) || row.status === "archived") return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
     const [assignment] = await getDb().select().from(studyExamLinks).where(eq(studyExamLinks.examId, id)).limit(1);
-    if (assignment) return NextResponse.json({ error: "ชุดนี้อยู่ในแผนเรียน" }, { status: 403 });
+    const [structuredAssignment] = assignment ? [] : await getDb().select().from(learningExamLinks).where(eq(learningExamLinks.examId, id)).limit(1);
+    if (assignment || structuredAssignment) return NextResponse.json({ error: "ชุดนี้อยู่ในแผนเรียน" }, { status: 403 });
     return NextResponse.json({ exam: toExam(row) }, { headers: { "Cache-Control": "no-store" } });
   }
   const learnerId = url.searchParams.get("learner") ?? "";
@@ -35,8 +36,9 @@ export async function GET(request: Request) {
   if (!learners.some((learner) => learner.id === learnerId)) return NextResponse.json({ error: "ไม่พบผู้เรียน" }, { status: 400 });
   const rows = await getDb().select().from(customExams).where(and(eq(customExams.learnerId, learnerId), ne(customExams.status, "archived"))).orderBy(desc(customExams.updatedAt));
   const links = await getDb().select().from(studyExamLinks);
+  const structuredLinks = await getDb().select().from(learningExamLinks);
   const visible = await Promise.all(rows.map(async (row) => {
-    const assigned = links.some((link) => link.examId === row.id);
+    const assigned = links.some((link) => link.examId === row.id) || structuredLinks.some((link) => link.examId === row.id);
     const access = assigned ? await examAccess(row.id, learnerId) : { allowed: true };
     if (!access.allowed) return null;
     return { id: row.id, learnerId: row.learnerId, courseId: row.courseId, title: row.title, description: row.description, minutes: row.minutes, enforceQuestionTime: row.enforceQuestionTime, questionCount: (JSON.parse(row.questionsJson) as unknown[]).length, status: row.status, updatedAt: row.updatedAt, assigned };
@@ -64,7 +66,8 @@ export async function POST(request: Request) {
   const [row] = await db.select().from(customExams).where(eq(customExams.id, id)).limit(1);
   if (!row || row.learnerId !== await siteLearnerId(request) || row.status === "archived") return NextResponse.json({ error: "ไม่พบแบบทดสอบ" }, { status: 404 });
   const [assignment] = await db.select().from(studyExamLinks).where(eq(studyExamLinks.examId, id)).limit(1);
-  if (assignment) return NextResponse.json({ error: "ชุดนี้อยู่ในแผนเรียน กรุณาขอให้ผู้จัดแผนแก้ไข" }, { status: 409 });
+  const [structuredAssignment] = assignment ? [] : await db.select().from(learningExamLinks).where(eq(learningExamLinks.examId, id)).limit(1);
+  if (assignment || structuredAssignment) return NextResponse.json({ error: "ชุดนี้อยู่ในแผนเรียน กรุณาขอให้ผู้จัดแผนแก้ไข" }, { status: 409 });
   if (action === "archive") {
     await db.update(customExams).set({ status: "archived", updatedAt: new Date().toISOString() }).where(eq(customExams.id, id));
     return NextResponse.json({ saved: true });
