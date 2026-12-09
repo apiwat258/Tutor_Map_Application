@@ -1,0 +1,87 @@
+{
+  "artifactType": "learning-module-blueprint",
+  "isExample": true,
+  "status": "pending",
+  "learnerId": "mark",
+  "id": "example-it-foundation",
+  "title": "ตัวอย่าง: IT Foundation",
+  "overview": "ตัวอย่างร่างเพื่ออธิบายโครงสร้าง ไม่ใช่แผนเรียนจริง",
+  "goal": "อธิบายส่วนประกอบพื้นฐานและลำดับการเปิดกับบันทึกไฟล์ได้",
+  "targetDate": null,
+  "progression": "sequential",
+  "pretest": {
+    "mode": "undecided",
+    "status": "pending",
+    "examId": null,
+    "questionCount": null,
+    "timeLimitMinutes": 0,
+    "passPercent": null,
+    "completionRule": "answer_or_uncertain"
+  },
+  "chapters": [
+    {
+      "id": "example-chapter-1",
+      "position": 1,
+      "title": "บทที่ 1: รู้จักคอมพิวเตอร์",
+      "description": "ทำความเข้าใจส่วนประกอบและสิ่งที่เกิดขึ้นเมื่อเปิดไฟล์",
+      "goal": "อธิบายหน้าที่ของอุปกรณ์ โปรแกรม และการบันทึกไฟล์ได้",
+      "status": "pending",
+      "sublessons": [
+        {
+          "id": "example-sublesson-1-1",
+          "position": 1,
+          "title": "1.1 CPU, RAM และพื้นที่เก็บข้อมูล",
+          "goal": "แยกหน้าที่ของ CPU, RAM และพื้นที่เก็บข้อมูลได้",
+          "status": "pending",
+          "content": { "status": "pending", "resources": [] },
+          "practice": {
+            "status": "pending",
+            "instructions": "สำรวจข้อมูล CPU และ RAM ของอุปกรณ์ แล้วอธิบายหน้าที่แต่ละส่วน",
+            "expectedEvidence": null,
+            "reviewMode": null,
+            "completionCriteria": null
+          },
+          "quiz": {
+            "status": "pending",
+            "examId": null,
+            "questionCount": null,
+            "timeLimitMinutes": 0,
+            "completionRule": "undecided",
+            "passPercent": null
+          }
+        },
+        {
+          "id": "example-sublesson-1-2",
+          "position": 2,
+          "title": "1.2 ระบบปฏิบัติการและโปรแกรม",
+          "goal": "อธิบายความต่างระหว่างระบบปฏิบัติการกับโปรแกรมได้",
+          "status": "pending",
+          "content": { "status": "pending", "resources": [] },
+          "practice": {
+            "status": "pending",
+            "instructions": "ยกตัวอย่างระบบปฏิบัติการและโปรแกรมที่ใช้งาน พร้อมอธิบายหน้าที่",
+            "expectedEvidence": null,
+            "reviewMode": null,
+            "completionCriteria": null
+          },
+          "quiz": {
+            "status": "pending",
+            "examId": null,
+            "questionCount": null,
+            "timeLimitMinutes": 0,
+            "completionRule": "undecided",
+            "passPercent": null
+          }
+        }
+      ],
+      "finalExam": {
+        "status": "pending",
+        "examId": null,
+        "questionCount": null,
+        "timeLimitMinutes": null,
+        "passPercent": null
+      }
+    }
+  ],
+  "schedule": []
+}
