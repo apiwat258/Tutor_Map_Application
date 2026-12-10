@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import AsyncMock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "integrations/learning-plugin/skills/study-materials/scripts/generate_audio.py"
 spec = importlib.util.spec_from_file_location("learning_audio", SCRIPT)
@@ -28,6 +29,37 @@ class AudioInputTests(unittest.TestCase):
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 audio.validate_input(change)
+
+
+class AudioRetryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_transient_failure_retries_same_voice_then_stops(self):
+        class TemporaryFailure(Exception):
+            pass
+        calls = []
+        class Request:
+            async def save(self, path):
+                if len(calls) < 3:
+                    raise TemporaryFailure()
+        def communicate(text, voice, rate):
+            calls.append((text, voice, rate))
+            return Request()
+        with patch.object(audio.asyncio, "sleep", new=AsyncMock()):
+            await audio.synthesize(communicate, "你好", "same-voice", Path("test.mp3"), (TemporaryFailure,))
+        self.assertEqual(calls, [("你好", "same-voice", "+0%")] * 3)
+
+    async def test_transient_failure_is_bounded(self):
+        class TemporaryFailure(Exception):
+            pass
+        calls = []
+        class Request:
+            async def save(self, path):
+                raise TemporaryFailure()
+        def communicate(text, voice, rate):
+            calls.append(voice)
+            return Request()
+        with patch.object(audio.asyncio, "sleep", new=AsyncMock()), self.assertRaises(TemporaryFailure):
+            await audio.synthesize(communicate, "你好", "same-voice", Path("test.mp3"), (TemporaryFailure,))
+        self.assertEqual(calls, ["same-voice"] * 3)
 
 
 if __name__ == "__main__":

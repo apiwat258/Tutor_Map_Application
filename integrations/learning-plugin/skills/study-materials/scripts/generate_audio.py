@@ -105,12 +105,25 @@ def decode(ffmpeg, source):
     return samples
 
 
+async def synthesize(communicate, text, voice, source, transient_errors):
+    for attempt in range(3):
+        try:
+            await asyncio.wait_for(communicate(text, voice, rate=RATE).save(str(source)), timeout=40)
+            return
+        except transient_errors:
+            if attempt == 2:
+                raise
+            await asyncio.sleep(1.5 * (2 ** attempt))
+
+
 async def generate(payload, output):
     output = output.resolve()
     if output.exists():
         raise FileExistsError("Choose a new output directory; existing files are never overwritten")
     try:
         import edge_tts
+        import aiohttp
+        from edge_tts.exceptions import ConnectionClosedBeforeAudio, NoAudioReceived
         from edge_tts.network import SSL_CTX
     except ImportError as exc:
         raise RuntimeError("Install edge-tts==7.4.2") from exc
@@ -138,7 +151,8 @@ async def generate(payload, output):
             for index, segment in enumerate(clip["segments"]):
                 voice = VOICES[payload["language"]][segment["speaker"]]
                 source = root / f"{clip['id']}-{index}.mp3"
-                await asyncio.wait_for(edge_tts.Communicate(segment["text"], voice, rate=RATE).save(str(source)), timeout=40)
+                await synthesize(edge_tts.Communicate, segment["text"], voice, source,
+                                 (ConnectionClosedBeforeAudio, NoAudioReceived, aiohttp.ClientConnectionError, asyncio.TimeoutError))
                 samples.extend(decode(ffmpeg, source))
                 samples.extend(array.array("h", [0]) * round(SAMPLE_RATE * segment["pauseMs"] / 1000))
                 used.append(voice)
